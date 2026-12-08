@@ -18,7 +18,7 @@ from build import APP_NAME
 from nanqi import __version__
 
 SOURCE_FILES = (
-    ".gitignore", "HANDOVER.md", "README.md", "RELEASE_NOTES.md", "V2_RELEASE_NOTES.md",
+    ".gitignore", "README.md", "RELEASE_NOTES.md", "V2_RELEASE_NOTES.md",
     "build.py", "main.py", "requirements-dev.txt", "requirements-lock.txt", "requirements.txt",
     "一键发版.bat", "一键运行.bat", "打包.bat", "调试运行.bat",
 )
@@ -42,6 +42,7 @@ def write_source_archive(target: Path) -> None:
                     path.suffix in suffixes
                     and path.is_file()
                     and path.resolve().is_relative_to(source)
+                    and ".work-cdp" not in path.relative_to(source).parts
                 ):
                     archive.write(path, Path(ROOT.name) / path.relative_to(ROOT))
 
