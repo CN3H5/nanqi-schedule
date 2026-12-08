@@ -1,0 +1,1615 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   glass-dialogs.css —— 弹窗与表单层（南七日程 · 玻璃拟态）
+   ===========================================================================
+   只负责「浮在上面的一层」：新建/编辑计划、设置与备份、一键添加、番茄专注、
+   数据统计、计划分类、习惯，以及 task-actions.js 动态生成的确认弹窗。
+   主窗口外壳与内容区分别由 glass-shell.css / glass-planner.css 负责。
+
+   原则：
+   ① 颜色、圆角、字号、阴影全部取 ui-tokens.css 的变量，深色 / 液态玻璃主题
+      自动跟随；只有变量不足时才写 :root[data-theme=dark] 补充；
+   ② 字号只用 6 级阶梯（20 标题 / 16 分区 / 15 正文与控件 / 13 标签与辅助 /
+      12 元信息），全层不低于 12px，同一信息层级只有一种字号；
+   ③ 不使用 backdrop-filter / filter —— 玻璃感靠「半透明底 + sheen 高光 +
+      内高光 + 外缘细线 + 柔和投影」四件套；
+   ④ 不抢液态玻璃的挂载规则：dialog.glass-gl 的「本体透明、canvas 画玻璃、
+      内容收进 .dialog-scroll」在 style.css 里特异性更高（0,3,1），本文件所有
+      弹窗规则都只用单元素/类选择器，挂载后仍然由它说了算；
+   ⑤ 设置页与分类页的说明段落已删，剩下的「标题 + 控件」按单行垂直居中排列，
+      只有 #startup-hint / #weather-hint / #ai-status-text 这三个状态副行占第二行。
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* ═══ 弹窗外壳 ══════════════════════════════════════════════════════════════
+   94vh 上限 + 内部滚动：720px 高的窗口里任何弹窗都能滚完，不会顶出屏幕。 */
+dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: 94vh;
+  overflow: auto;
+  padding: 22px 24px;
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-line);
+  border-radius: var(--r-lg);
+  /* 半透明底叠两遍（0.62 → 约 0.86）：既能挡住背后的网格线保证可读，
+     又留得住光——叠三遍会到 0.95，弹窗就成了不透明白板，玻璃感全丢。
+     液体玻璃主题挂上 WebGL 后底色由 canvas 接管，这条不生效。 */
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface));
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  box-shadow: var(--glass-inner), var(--shadow-3);
+}
+
+/* 遮罩保持「纯半透明色」：软件渲染下加模糊等于每次重绘做一次全屏采样。 */
+dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 36%, transparent);
+}
+
+/* 液态玻璃主题但 WebGL 不可用时的降级：同一套四件套，透明度略高一点。
+   必须排除 .glass-gl —— 挂载成功后底色归 canvas，不能在这里抢回来。 */
+:root[data-theme=glass] dialog:not(.glass-gl) {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface));
+  border-color: var(--glass-edge);
+  border-top-color: var(--glass-line);
+  box-shadow: var(--glass-inner), var(--shadow-3);
+}
+
+/* glass-material.js 挂载成功后内容被包进 .dialog-scroll：只在挂载态给内边距，
+   其余主题（以及切换主题后残留的包装层）保持 0，避免双份留白。 */
+.dialog-scroll {
+  padding: 0;
+}
+
+:root[data-theme=glass] dialog.glass-gl > .dialog-scroll {
+  padding: 22px 24px;
+}
+
+/* 各弹窗宽度按用途分：编辑器最宽（两列表单），番茄最窄（只有一个大计时器）。
+   calc 兜底保证窄窗口不横向溢出。 */
+#editor { width: min(590px, calc(100vw - 32px)); }
+#settings-dialog { width: min(580px, calc(100vw - 32px)); }
+#settings-close-dialog { width: min(450px, calc(100vw - 32px)); }
+#stats-dialog { width: min(600px, calc(100vw - 32px)); }
+#categories-dialog { width: min(520px, calc(100vw - 32px)); }
+#habit-dialog { width: min(520px, calc(100vw - 32px)); }
+#import-dialog { width: min(560px, calc(100vw - 32px)); }
+#pomodoro-dialog { width: min(420px, calc(100vw - 32px)); }
+
+/* ═══ 标题栏 ═══════════════════════════════════════════════════════════════ */
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  margin-bottom: var(--gap-4);
+}
+
+.modal-head h2 {
+  font-size: var(--fs-title);
+  font-weight: 650;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.2px;
+  color: var(--ink);
+}
+
+.modal-head .icon-button {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  font-size: 24px; /* 关闭图标字形大小，不属于文本阶梯 */
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.modal-head .icon-button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* ═══ 弹窗内按钮：同层级同字号（正文 15），同高度（42–44）════════════════ */
+dialog .secondary {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  color: var(--ink-2);
+  box-shadow: var(--glass-inner);
+}
+
+dialog .secondary:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+dialog .small-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  box-shadow: var(--glass-inner);
+}
+
+dialog .small-button:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+dialog .text-button {
+  font-size: var(--fs-label);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.modal-footer .primary,
+.modal-footer .secondary {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.modal-footer .danger-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+/* ═══ 表单基元：标签 13 / 控件 15 / 控件高 42 ══════════════════════════════ */
+.field {
+  display: block;
+  margin-bottom: 14px;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* 用 :is() 一次覆盖 input/select/textarea，避免各写一遍导致高度不齐；
+   复选框与单选框走 .checkbox-label / .task-action-option 自己的规则。 */
+.field :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  display: block;
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.field textarea {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.field :is(input, select, textarea)::placeholder {
+  color: var(--ink-5);
+}
+
+.field :is(input, select, textarea):hover {
+  background-color: var(--hover-2);
+}
+
+.field :is(input, select, textarea):focus {
+  outline: none;
+  border-color: var(--green);
+  background-color: var(--surface-2);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+.field :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+.field :is(input, select):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.optional {
+  margin-left: 4px;
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--ink-4);
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* 排除 .toggle：那是 40×24 的 iOS 开关，尺寸语义在 style.css 里，不能被压成方块
+   （同特异性时后加载的本文件会覆盖 style.css 末尾的 input.toggle）。 */
+.checkbox-label input:not(.toggle) {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.form-hint {
+  margin-top: 12px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* 提示语被删空后不留一条空白（renderer 会把它设成空串）。 */
+.form-hint:empty {
+  display: none;
+}
+
+.error-message {
+  margin-top: 10px;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+/* 空错误行不占位（设置页、番茄、导入都常驻一个空 <p>）。 */
+dialog .error-message:empty {
+  display: none;
+}
+
+/* ═══ 编辑器：快速输入 + 识别气泡 + 预览 + 更多选项 ═══════════════════════ */
+.quick-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#quick-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-md);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  resize: vertical;
+}
+
+#quick-input::placeholder {
+  color: var(--ink-5);
+}
+
+#quick-input:hover {
+  background-color: var(--hover-2);
+}
+
+#quick-input:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+#quick-input:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+/* 开关（input.toggle）：尺寸语义沿用 style.css 的 40×24，只重画「未开启」的轨道
+   底色 —— 原来的 --chip 在白色玻璃弹窗上几乎是全白，看上去只剩一颗悬空的圆点。 */
+dialog input.toggle:not(:checked) {
+  background: var(--line);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+
+/* AI / ⋯ 两个方钮与输入框底边对齐，42×42 与表单控件同高。 */
+#ai-parse,
+#more-options {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner);
+}
+
+#ai-parse {
+  font-size: var(--fs-label);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--green-ink);
+}
+
+#more-options {
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+#ai-parse:hover,
+#more-options:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+.parsed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chips-label {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+
+.chip {
+  padding: 3px 9px;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  color: var(--green-ink);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.markdown-preview {
+  margin-top: 12px;
+  padding: 12px 14px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px dashed var(--glass-edge);
+  border-radius: var(--r-md);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+.markdown-preview :is(h1, h2, h3, h4) {
+  margin: 10px 0 4px;
+  font-weight: 650;
+  line-height: var(--lh-tight);
+  color: var(--green-ink);
+}
+
+.markdown-preview :is(h1, h2) {
+  font-size: var(--fs-section);
+}
+
+.markdown-preview :is(h3, h4) {
+  font-size: var(--fs-body);
+}
+
+.markdown-preview :is(h1, h2, h3, h4):first-child {
+  margin-top: 0;
+}
+
+.markdown-preview p {
+  margin: 5px 0;
+}
+
+.markdown-preview :is(ul, ol) {
+  margin: 5px 0;
+  padding-left: 22px;
+}
+
+.markdown-preview blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--check);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--soft);
+  color: var(--ink-2);
+}
+
+.markdown-preview code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--chip);
+  font-size: var(--fs-label);
+}
+
+.markdown-preview pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--r-sm);
+  background: var(--chip);
+}
+
+.markdown-preview pre code {
+  padding: 0;
+  background: none;
+  font-size: var(--fs-label);
+}
+
+.markdown-preview a {
+  color: var(--green-link);
+}
+
+.markdown-preview hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* 更多选项面板：原来绝对定位浮在输入框上（top:124px < 输入框底边），会盖住
+   最后一行字；改成随文档流展开的玻璃卡 —— 位置永远在预览下方，长表单交给
+   弹窗自身滚动，不会被裁也不压字。 */
+.extras-popover {
+  position: static;
+  width: 100%;
+  max-height: none;
+  margin-top: 12px;
+  padding: 16px 18px 4px;
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-line);
+  border-radius: var(--r-md);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner), var(--shadow-1);
+}
+
+.extras-popover .field {
+  margin-bottom: 12px;
+  font-size: var(--fs-label);
+}
+
+.extras-popover .field :is(input, select) {
+  height: 42px;
+  min-height: 42px;
+  font-size: var(--fs-body);
+}
+
+.extras-popover .checkbox-label {
+  margin: 2px 0 12px;
+}
+
+/* 三合一工具面板（桌面便签 / 浏览器 / 桌面时钟）：贴着顶栏按钮弹出的玻璃小菜单。 */
+.tools-popover {
+  top: 46px;
+  padding: 7px;
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-line);
+  border-radius: var(--r-md);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner), var(--shadow-1);
+}
+
+.tools-item {
+  padding: 10px 12px;
+  border-radius: calc(var(--r-md) - 4px);
+  color: var(--ink);
+}
+
+.tools-item:hover {
+  background-color: var(--hover-2);
+  background-image: none;
+}
+
+.attachment-block {
+  margin-bottom: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.attachment-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  margin: 0 6px 6px 0;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--r-sm);
+  background-color: var(--chip);
+  box-shadow: var(--glass-inner);
+}
+
+.attachment-name {
+  max-width: 260px;
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--green-link);
+  font-size: var(--fs-label);
+}
+
+.attachment-remove {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  color: var(--ink-4);
+  font-size: var(--fs-label);
+}
+.attachment-remove svg,
+#open-data svg {
+  width: 14px;
+  height: 14px;
+}
+
+.attachment-remove:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.attachment-empty {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+
+/* ═══ 设置：一行一件事，标题 15 + 控件右对齐；有状态副行时压到标题下方 ══ */
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.settings-header-actions .primary {
+  padding: 6px 14px;
+}
+
+.setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 50px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.setting-line > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.setting-line strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.setting-line p {
+  margin: 0;
+  font-size: var(--fs-label);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.theme-select {
+  flex-shrink: 0;
+  min-width: 132px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+
+.theme-select:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+.theme-select:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+.weather-coords,
+.shift-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.weather-coords input,
+.shift-controls input {
+  height: 42px;
+  width: 94px;
+  padding: 0 10px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.weather-coords input {
+  width: 104px;
+}
+
+#weather-attribution {
+  color: var(--green-ink);
+  font-size: var(--fs-meta);
+}
+
+#weather-attribution a {
+  color: inherit;
+}
+
+.shift-controls input {
+  width: 72px;
+}
+
+.weather-coords input:focus,
+.shift-controls input:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+.weather-coords input:focus-visible,
+.shift-controls input:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+.ai-controls {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 设置页底部的整宽按钮（测试提醒 / 退出）与页脚按钮同级同高。 */
+dialog > .full-width,
+dialog .dialog-scroll > .full-width {
+  min-height: 44px;
+  font-size: var(--fs-body);
+}
+
+#test-reminder {
+  margin-top: 16px;
+}
+
+.backup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.backup-row .secondary {
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: var(--fs-body);
+  box-shadow: var(--glass-inner);
+}
+
+.data-path {
+  margin-top: 10px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--ink-4);
+  word-break: break-all;
+}
+
+#quit {
+  margin-top: 12px;
+}
+
+/* ═══ 一键添加：四张玻璃卡（徽标在左、标题在右），hover 轻微上浮 ═════════ */
+.import-choices {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0;
+}
+
+.import-choice {
+  display: flex;
+  /* 说明段落已删：只剩「徽标 + 标题」一行；右侧留一个箭头示意「会打开网页」，
+     不再让标题左边挤、右边一大片空。 */
+  align-items: center;
+  column-gap: 14px;
+  min-height: 58px;
+  padding: 12px 16px;
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-line);
+  border-radius: var(--r-md);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  text-align: left;
+  box-shadow: var(--glass-inner), var(--shadow-1);
+  transition: transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+/* 纯 CSS 箭头（不引入文字字符），44° 的两条边。 */
+.import-choice::after {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-top: 2px solid var(--ink-4);
+  border-right: 2px solid var(--ink-4);
+  transform: rotate(45deg);
+  opacity: 0.75;
+}
+
+.import-choice:hover {
+  border-color: var(--green);
+  background-color: var(--hover);
+  box-shadow: var(--glass-inner), var(--shadow-2);
+  transform: translateY(-1px);
+}
+
+.import-choice:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 2px;
+}
+
+.import-choice .import-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--r-sm);
+  background: var(--hover);
+  color: var(--ink-2);
+}
+
+.import-choice .import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.import-choice .import-desc {
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.dialog-subtitle {
+  margin: 2px 0 0;
+  font-weight: 400;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+.import-choice strong {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ═══ 番茄专注：一个大计时器 + 一组 2 列数字设置 ═══════════════════════════ */
+.pomo-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.pomo-kind {
+  padding: 4px 16px;
+  border-radius: var(--r-pill);
+  background: var(--soft);
+  color: var(--green-ink);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.pomo-kind[data-kind=short] {
+  color: var(--ink-2);
+}
+
+.pomo-kind[data-kind=long] {
+  color: var(--warn-ink);
+}
+
+.pomo-clock {
+  font-size: 60px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.pomo-goal {
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.pomo-target-row {
+  margin: 12px 0 0;
+}
+
+.pomo-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.pomo-actions .primary,
+.pomo-actions .secondary {
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.pomo-actions .primary {
+  min-width: 148px;
+}
+
+.pomo-settings {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.pomo-settings .setting-line:last-of-type {
+  border-bottom: 0;
+  min-height: 44px;
+}
+
+.pomo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+  margin-top: 4px;
+}
+
+.pomo-grid .field {
+  margin-bottom: 4px;
+}
+
+.pomo-auto {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+/* 头部按钮上的倒计时角标（不在弹窗内，但同属番茄一小块信息） */
+.pomo-badge {
+  position: static;
+  font-size: var(--fs-meta);
+  border-radius: var(--r-sm);
+}
+
+/* ═══ 数据统计：卡片 24 号大数字，柱状图标签不再低于 12px ═════════════════ */
+.stats-body {
+  min-height: 0;
+}
+
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.stats-row + .stats-row {
+  margin-top: 0;
+}
+
+.stats-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--r-md);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner);
+}
+
+.stats-card span {
+  font-size: var(--fs-label);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.stats-card strong {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stats-card strong small {
+  margin-left: 3px;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.stats-heading {
+  margin: 18px 0 10px;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.stats-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 150px;
+}
+
+.stats-bar-col {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.stats-bar-num {
+  height: 16px;
+  font-size: var(--fs-meta);
+  line-height: 16px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 36px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+.stats-bar-fill {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: var(--check);
+}
+
+.stats-bar-label {
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+  color: var(--ink-3);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stats-cats .stats-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.stats-cat-name {
+  flex-shrink: 0;
+  width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+}
+
+.stats-cat-track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--chip);
+}
+
+.stats-cat-track i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+}
+
+/* 下钻行是真实 button（键盘原生可达）：重置默认外观，分类行补满宽（button 默认
+   收缩到内容宽度，会把分类条压短）；悬停只动文字色与透明度，不碰布局。 */
+button.stats-bar-col,
+button.stats-cat-row {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  transition: opacity 120ms var(--ease-standard);
+}
+button.stats-cat-row {
+  width: 100%;
+}
+button.stats-bar-col:hover .stats-bar-label,
+button.stats-cat-row:hover .stats-cat-name {
+  color: var(--ink);
+}
+button.stats-bar-col:active,
+button.stats-cat-row:active {
+  opacity: 0.7;
+}
+
+.stats-cat-num {
+  min-width: 28px;
+  text-align: right;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 12px 0 2px;
+  padding: 0 2px;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ═══ 分类管理：色块 + 名称输入框 + 计数 + 删除，一行对齐 ══════════════════ */
+.category-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.category-row input[type=color] {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  cursor: pointer;
+}
+
+.category-row .category-name {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+
+.category-row .category-name:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+.category-row .category-name:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+.category-count {
+  flex-shrink: 0;
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.category-delete {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-label);
+  color: var(--danger);
+}
+
+.category-delete:hover {
+  background: var(--danger-bg);
+}
+
+.category-delete:disabled {
+  color: var(--ink-5);
+}
+
+.category-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.category-add input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+
+.category-add input:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+.category-add input:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 1px;
+}
+
+.category-add .secondary {
+  min-height: 42px;
+  padding: 0 16px;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+/* ═══ 习惯：重复日做成 7 个等宽胶囊，一行排下；窗口更窄时自动减列 ════════ */
+.habit-weekdays {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.habit-weekdays .checkbox-label {
+  justify-content: center;
+  padding: 5px 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-pill);
+  background-color: var(--surface-2);
+  box-shadow: var(--glass-inner);
+  font-size: var(--fs-label);
+  gap: 4px;
+  cursor: pointer;
+}
+
+.habit-weekdays .checkbox-label:hover {
+  background-color: var(--hover);
+}
+
+.habit-weekdays .checkbox-label:has(input:checked) {
+  border-color: var(--green);
+  background-color: var(--soft);
+  color: var(--green-ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   task-actions.js 动态生成的确认弹窗（完成 / 恢复 / 删除 / 重复计划）
+   ===========================================================================
+   task-actions.css 自带一套浅色硬编码样式与深色覆盖，这里用更高的特异性
+   （body + dialog.task-action-dialog + 具体类/ID）把它整体换成同一套玻璃外观
+   与 6 级字号；不改那份文件。弹窗结构是 form > .task-action-body + footer，
+   外壳的 padding:0 / overflow:hidden 保持不动，只在需要时覆盖颜色与间距。
+   ─────────────────────────────────────────────────────────────────────────── */
+body dialog.task-action-dialog {
+  width: min(460px, calc(100vw - 24px));
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-line);
+  border-radius: var(--r-lg);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface)), linear-gradient(var(--surface), var(--surface));
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  box-shadow: var(--glass-inner), var(--shadow-3);
+}
+
+:root[data-theme=glass] body dialog.task-action-dialog {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface));
+  border-color: var(--glass-edge);
+  border-top-color: var(--glass-line);
+  box-shadow: var(--glass-inner), var(--shadow-3);
+}
+
+:root[data-theme=dark] body dialog.task-action-dialog {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface));
+  border-color: var(--glass-edge);
+  border-top-color: var(--glass-line);
+  color: var(--ink);
+  box-shadow: var(--glass-inner), var(--shadow-3);
+}
+
+body dialog.task-action-dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 36%, transparent);
+}
+
+body dialog.task-action-dialog .task-action-body {
+  padding: 22px 24px 12px;
+}
+
+body dialog.task-action-dialog h2 {
+  margin: 0 0 14px;
+  font-size: var(--fs-title);
+  font-weight: 650;
+  line-height: var(--lh-tight);
+  letter-spacing: -0.2px;
+}
+
+body dialog.task-action-dialog .task-action-task {
+  padding: 12px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner);
+}
+
+body dialog.task-action-dialog .task-action-task strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+body dialog.task-action-dialog .task-action-task > span {
+  margin-top: 3px;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+body dialog.task-action-dialog p {
+  margin: 12px 0;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+body dialog.task-action-dialog #task-action-description {
+  color: var(--ink-2);
+}
+
+body dialog.task-action-dialog .task-action-warning {
+  padding: 10px 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+body dialog.task-action-dialog #task-action-scope {
+  margin: 16px 0 12px;
+}
+
+body dialog.task-action-dialog #task-action-scope legend {
+  margin-bottom: 8px;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+body dialog.task-action-dialog .task-action-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner);
+}
+
+body dialog.task-action-dialog .task-action-option:has(input:checked) {
+  border-color: var(--green);
+  background-color: var(--soft);
+}
+
+body dialog.task-action-dialog input[type=radio] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+body dialog.task-action-dialog .task-action-option > span {
+  flex: 1;
+  font-size: var(--fs-body);
+}
+
+body dialog.task-action-dialog .task-action-option > small {
+  flex-shrink: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+body dialog.task-action-dialog #task-action-preview summary {
+  padding: 6px 0;
+  font-size: var(--fs-label);
+  color: var(--green-link);
+}
+
+body dialog.task-action-dialog #task-action-items {
+  margin: 8px 0 0;
+  max-height: 200px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+}
+
+body dialog.task-action-dialog #task-action-items li {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+body dialog.task-action-dialog #task-action-items strong {
+  font-size: var(--fs-body);
+  font-weight: 500;
+}
+
+body dialog.task-action-dialog #task-action-items span {
+  margin-top: 2px;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+body dialog.task-action-dialog #task-action-impact {
+  margin-bottom: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+}
+
+body dialog.task-action-dialog #task-action-error {
+  margin-bottom: 0;
+  font-size: var(--fs-label);
+  color: var(--danger);
+  outline: none;
+}
+
+body dialog.task-action-dialog #task-action-error:empty {
+  display: none;
+}
+
+body dialog.task-action-dialog .task-action-footer {
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+}
+
+body dialog.task-action-dialog .task-action-footer button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background-color: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  box-shadow: var(--glass-inner);
+}
+
+body dialog.task-action-dialog .task-action-footer button:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+/* 主操作按钮沿用品牌绿 / 删除用危险色，文字色取 --surface（浅底深字、深底浅字）*/
+body dialog.task-action-dialog .task-action-footer #task-action-confirm {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--surface);
+}
+
+body dialog.task-action-dialog .task-action-footer #task-action-confirm:hover {
+  border-color: var(--green-ink);
+  background: color-mix(in srgb, var(--green) 84%, var(--ink));
+}
+
+body dialog.task-action-dialog[data-action=delete] .task-action-footer #task-action-confirm {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+
+body dialog.task-action-dialog[data-action=delete] .task-action-footer #task-action-confirm:hover {
+  background: color-mix(in srgb, var(--danger) 84%, var(--ink));
+  border-color: color-mix(in srgb, var(--danger) 84%, var(--ink));
+}
+
+/* ═══ 窄屏（最小窗口 1050×720）：只压间距，不降字号 ═══════════════════════ */
+@media (max-height: 780px) {
+  dialog {
+    padding: 18px 20px;
+  }
+
+  :root[data-theme=glass] dialog.glass-gl > .dialog-scroll {
+    padding: 18px 20px;
+  }
+
+  .modal-head {
+    margin-bottom: 12px;
+  }
+
+  .setting-line {
+    min-height: 46px;
+    padding: 7px 0;
+  }
+
+  .pomo-clock {
+    font-size: 56px;
+  }
+
+  .stats-bars {
+    height: 120px;
+  }
+
+  .markdown-preview {
+    max-height: 150px;
+  }
+}
+
+/* ═══ 减少动态效果 ════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .import-choice,
+  .field :is(input, select, textarea),
+  .category-delete,
+  dialog .small-button,
+  dialog .secondary {
+    transition: none !important;
+  }
+
+  .import-choice:hover {
+    transform: none;
+  }
+}
+
+/* ── 焦点环：弹窗内部统一 ──────────────────────────────────────────────────
+   弹窗 showModal() 后浏览器会把焦点交给第一个可聚焦元素（通常是右上角 ×），
+   那是「程序聚焦」而不是 :focus-visible，于是没有作者规则接管，Chromium 会画
+   一圈 3px 的 UA auto 焦点环——深色主题下就是 × 外面那个突兀的浅灰方块。
+   这里统一：程序聚焦不画环，键盘聚焦画 2px 品牌绿环。 */
+dialog :focus {
+  outline: none;
+}
+
+dialog :focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 2px;
+}
+
+/* 深色主题：背后的浅色文字（摘要卡数字、日期）比浅色主题更容易透出来，
+   这里多叠一层同色半透明，把不透明度拉回约 0.94——仍是深色玻璃，不是白板。 */
+:root[data-theme=dark] dialog:not(.glass-gl) {
+  background-image: var(--glass-sheen), linear-gradient(var(--surface), var(--surface)), linear-gradient(var(--surface), var(--surface));
+}
+
+.select-popup {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(480px, calc(100vw - 12px));
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  line-height: 1.4;
+}
+
+:root[data-theme=dark] .select-popup {
+  background: #252a2d;
+}
+
+.select-popup [role=option] {
+  position: relative;
+  min-height: 28px;
+  padding: 5px 30px 5px 10px;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.select-popup [data-active] {
+  background: var(--soft);
+}
+
+.select-popup [aria-selected=true]::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--check);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.select-popup [aria-disabled=true] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -1,0 +1,744 @@
+*{box-sizing:border-box}
+:root{--bg:#f5f5f7;--ink:#25282d;--muted:#747b82;--green:#35715d;--line:#e7e8eb;--soft:#eaf2ec;--work:#417c6a;--study:#7c6ca8;--life:#a4783f;--surface:#fff;--surface-2:#fbfbfc;--chip:#f2f3f5;--hover:#eceef0;--hover-2:#f6f7f8;--border-2:#e1e4e7;--border-3:#e5e7e8;--line-soft:#eff0f2;--ink-2:#626970;--ink-3:#7a8187;--ink-4:#8b9298;--ink-5:#a0a5ab;--green-ink:#42554b;--green-link:#2e6b52;--check:#5e8c68;--dot:#72947b;--nav-active:#e4ede7;--nav-active-ink:#285d44;--nav-count-bg:#cce0d0;--sidebar-bg:rgba(242,243,245,.88);--warn:#a2603e;--warn-ink:#975b36;--warn-bg:#f8ebdf;--warn-line:#e3c4ae;--danger:#a85b4d;--danger-bg:#f8eded;--now:#c17c60;--badge-bg:#eef1fb;--badge-ink:#5a5f8a}
+body{margin:0;font:14px/1.55 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:transparent;color:inherit;white-space:nowrap;transition:background var(--dur-fast) var(--ease-standard),box-shadow var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-standard)}
+/* 按下瞬时、松手回弹：过渡取「目标状态」的 transition 值——:active 里写 0s
+   让按下立即生效，松手回到本规则时才走 --dur-fast 的平滑回位。 */
+button:not(:disabled):active{transform:translateY(1px);transition:background 0s,box-shadow 0s,transform 0s}
+button:hover{background:var(--hover)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[role=button]:focus-visible{outline:2px solid var(--check);outline-offset:3px}
+button:disabled{opacity:.45;cursor:not-allowed}
+h1,h2,h3,p{margin:0}
+svg{width:18px;height:18px;display:block;flex-shrink:0}
+button svg{pointer-events:none}
+[hidden]{display:none!important}
+.shell{display:flex;height:100vh;overflow:hidden}
+/* 触屏双指捏合缩放会连字体一起放大，破坏单屏布局：只留平移手势（含内部滚动），
+   捏合/双击缩放全部交给 CSS 阻断；Ctrl+滚轮与 Ctrl+±0 由 renderer.js 拦截。 */
+html{touch-action:pan-x pan-y}
+/* 侧栏是玻璃宿主（glass-material.js 往里插一块 z-index:-1 的 WebGL 画布）：
+   内容挪进 .sidebar-inner 自滚，画布固定铺满可见区；isolation 让画布的
+   负 z-index 不会沉到页面背景之下。 */
+.sidebar{width:210px;flex-shrink:0;position:relative;isolation:isolate;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--sidebar-bg);min-height:0}
+.sidebar-inner{height:100%;min-height:0;overflow-y:auto;padding:25px 16px 16px;display:flex;flex-direction:column}
+.sidebar-inner>*{flex-shrink:0}
+.brand{display:flex;align-items:center;gap:11px;padding:0 10px 25px;font-size:25px;font-weight:650;letter-spacing:2px}
+.brand img{width:38px;height:38px;flex-shrink:0}
+.brand>div{white-space:nowrap}
+.brand span{display:block;font-size:10px;font-weight:400;letter-spacing:1px;color:var(--muted);line-height:1.6;margin-top:1px}
+.primary{background:var(--green);color:#fff;border-radius:9px;padding:10px 19px;font-weight:600;box-shadow:0 2px 4px #284a3210}
+.primary:hover{background:#295c4b}
+.new-button{height:44px;width:100%;margin-bottom:24px}
+.new-button kbd{margin-left:auto;font-size:11px;padding:0 5px;border:1px solid #ffffff50;border-radius:4px;font-family:inherit;color:#e0ede6}
+.nav-label{font-size:11px;color:var(--muted);padding:0 12px;margin-bottom:8px}
+.nav-item{width:100%;justify-content:flex-start;padding:10px 12px;border-radius:8px;color:var(--ink-2);margin:2px 0;gap:11px}
+.nav-item.active{background:var(--nav-active);color:var(--nav-active-ink);font-weight:600}
+.count{margin-left:auto;min-width:22px;font-size:13px;background:var(--hover);border-radius:6px;padding:1px 7px;text-align:center}
+.nav-item.active .count{background:var(--nav-count-bg);color:var(--nav-active-ink)}
+.categories-title{display:flex;justify-content:space-between;align-items:center;margin-top:25px}
+.text-button{font-size:12px;color:var(--green-ink);padding:4px 6px;border-radius:5px}
+.category-button{width:100%;justify-content:flex-start;gap:10px;padding:8px 12px;border-radius:8px;color:var(--ink-2);font-size:13px}
+.category-button.active{background:var(--hover);color:var(--green-ink)}
+.category-dot{height:8px;width:8px;border-radius:50%;background:var(--category);display:inline-block;flex-shrink:0}
+.category-button span:last-child{margin-left:auto;font-size:12px;color:var(--muted)}
+.mini-calendar{margin:24px 4px 16px}
+.mini-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-bottom:10px}
+.mini-head .icon-button{width:26px;height:26px}
+.mini-head>div{display:flex;gap:2px}
+.mini-week,#mini-days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px}
+.mini-week{font-size:11px;color:var(--muted);margin-bottom:7px}
+#mini-days button{position:relative;font-size:11px;border-radius:6px;height:26px;padding:0}
+#mini-days .outside{color:var(--ink-5)}
+#mini-days .selected{background:var(--green);color:#fff}
+#mini-days .dot:after{content:'';position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:3px;height:3px;border-radius:50%;background:var(--dot)}
+#mini-days .selected.dot:after{background:#d9e9df}
+.sidebar-bottom{margin-top:auto}
+.local-status{font-size:11px;color:var(--muted);margin:17px 12px 7px}
+.local-status i,.tiny-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--check);margin-right:5px}
+.version{font-size:10px;color:var(--ink-4);padding:13px 10px 0;display:flex;justify-content:space-between}
+/* 单屏布局（v0.6.1）：workspace 不再整页滚动，只做纵向分配——头部/摘要/底栏
+   固定，中间 .content-layout 弹性占满，列表、看板等长内容在各自卡片内部滚动。 */
+.workspace{flex:1;min-width:0;padding:20px 24px 12px;display:flex;flex-direction:column;overflow:hidden}
+.page-header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:14px;flex-shrink:0}
+h1{font-weight:650;font-size:22px;line-height:1.3;letter-spacing:-.4px}
+.page-header p{font-size:12px;color:var(--muted);margin-top:3px}
+.header-actions{display:flex;align-items:center;gap:7px}
+.icon-button{width:34px;height:34px;border-radius:8px;color:var(--ink-2);position:relative}
+.widget-entry{height:38px;font-size:13px!important;padding:7px 13px!important;border-color:var(--border-2)!important;color:var(--green-ink)!important;background:var(--surface)!important;margin-right:4px;box-shadow:0 2px 5px #20262204}
+.widget-entry:hover{background:var(--hover-2)!important}
+#bell-dot{position:absolute;right:6px;top:5px;width:6px;height:6px;border-radius:50%;background:var(--warn);display:none}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;flex-shrink:0}
+.stat-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 15px;display:flex;align-items:center;gap:12px;min-height:62px;box-shadow:0 2px 5px #24262b03}
+.stat-icon{display:grid;place-items:center;width:31px;height:31px;border-radius:10px;background:var(--chip);color:var(--ink-3)}
+/* 摘要卡图标按卡片语义着色（v0.6.3，滴答式彩色圆底）：渲染时挂 icon-* 类。 */
+.stat-card.icon-calendar .stat-icon{background:var(--soft);color:var(--green-ink)}
+.stat-card.icon-done .stat-icon{background:var(--warn-bg);color:var(--warn-ink)}
+.stat-card.icon-clock .stat-icon{background:var(--badge-bg);color:var(--badge-ink)}
+.stat-copy{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;flex:1;min-width:0}
+.stat-copy>span:not(.stat-number){font-size:12px;color:var(--muted)}
+.stat-number{font-size:19px;line-height:1.3;font-weight:650;font-variant-numeric:tabular-nums}
+.stat-number small{font-size:11px;color:var(--muted);margin-left:5px;font-weight:400}
+.content-layout{display:flex;gap:14px;align-items:stretch;flex:1;min-height:0}
+.planner{min-width:0;flex:1;background:var(--surface);border:1px solid var(--border-3);border-radius:16px;overflow:hidden;box-shadow:0 3px 14px #242a2704;display:flex;flex-direction:column;min-height:0}
+.calendar-toolbar{display:flex;justify-content:space-between;align-items:center;padding:13px 14px 9px;gap:10px;flex-wrap:wrap;flex-shrink:0}
+.date-navigation{display:flex;align-items:center;gap:2px;min-width:0}
+.date-navigation h2{font-size:15px;font-weight:600;margin:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.small-button{border:1px solid var(--border-2);border-radius:7px;font-size:12px;padding:5px 10px;color:var(--ink-2);background:var(--surface);min-height:29px}
+/* 分段控件（v0.6.3 滴答式）：外框一体化内嵌底，选中项浮起为白色圆角块。 */
+.segmented{display:flex;background:var(--chip);border:1px solid transparent;border-radius:10px;padding:3px;gap:3px;flex-shrink:0}
+.segmented button{border-radius:7px;font-size:12px;padding:4px 11px;color:var(--ink-2);min-height:27px}
+.segmented button.active{background:var(--surface);color:var(--green-ink);box-shadow:0 1px 4px #244b3112,0 0 0 1px var(--line-soft);font-weight:600}
+.view-options{display:flex;align-items:center;gap:15px;min-height:36px;padding:0 16px 8px;color:var(--muted);font-size:12px;flex-wrap:wrap;flex-shrink:0}
+.date-jump{display:flex;align-items:center;gap:8px}
+.date-jump input{font-size:12px;color:var(--ink-2);border:1px solid var(--border-2);border-radius:6px;padding:3px 6px;background:var(--surface-2);max-width:140px;min-height:28px}
+.calendar-completed{display:flex;gap:5px;align-items:center;margin-left:auto;white-space:nowrap}
+.calendar-completed input{accent-color:var(--green);width:14px;height:14px}
+.status-tabs{display:flex;gap:4px}
+.status-tabs button{padding:4px 10px;font-size:12px;border-radius:6px;color:var(--ink-2);min-height:28px}
+.status-tabs button.active{background:var(--soft);color:var(--green-ink);font-weight:600}
+.view-count{margin-left:auto;white-space:nowrap;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.weekday-row{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);background:var(--surface-2)}
+.weekday-row span{padding:10px;text-align:center;font-size:12px;color:var(--ink-2)}
+.weekday-row span:nth-last-child(-n+2){color:var(--ink-4)}
+.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+/* 四周视图单屏化（v0.6.1）：行高 1fr 跟着窗口高度走，格子不再有固定最小高，
+   装不下的计划裁剪掉（「还有 N 项」按钮兜底），整月永远一屏放下。 */
+#calendar[data-mode=four]{overflow:hidden}
+/* 四周模式一屏装满：入场容器高度钉死为容器高，网格 1fr 行均分压缩，
+   单元格超出部分裁掉（three events + more-button 之外的内容不撑开页面）。 */
+#calendar[data-mode=four] .view-enter{height:100%}
+#calendar[data-mode=four] .weekday-row{flex-shrink:0}
+#calendar[data-mode=four] .month-grid{flex:1;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr))}
+.day-cell{border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);padding:6px 5px;position:relative;cursor:pointer;overflow:hidden}
+.day-cell:nth-child(7n){border-right:0;background:var(--surface-2)}
+.day-cell:nth-child(7n-1){background:var(--surface-2)}
+.day-cell:hover{background:var(--hover-2)}
+.day-cell.selected{background:var(--soft);box-shadow:inset 0 0 0 1px var(--check)}
+.day-cell.dragover,.hour-cell.dragover{background:var(--soft);box-shadow:inset 0 0 0 2px var(--check)}
+/* 拖拽反馈（v0.6.2）：被拖的卡片半透明，一眼看出「在拖谁」；按住卡片时光标
+   从「可抓取」变成「抓取中」。落地高亮（.dragover）沿用上面的绿色描边。 */
+.event.dragging,.board-card.dragging{opacity:.45}
+.event:active,.board-card:active{cursor:grabbing}
+.day-number{display:flex;align-items:center;justify-content:space-between;padding:0 3px;margin-bottom:5px;font-size:11px;color:var(--muted);flex-shrink:0}
+.day-number b{font-size:13px;font-weight:550;color:var(--ink-2);display:grid;place-items:center;height:25px;min-width:25px}
+.day-number b.today{background:var(--green);color:#fff;border-radius:50%}
+.day-add{opacity:0;font-size:17px;width:24px;height:24px;border-radius:5px;color:var(--green)}
+.day-cell:hover .day-add,.day-cell.selected .day-add,.day-add:focus-visible{opacity:1}
+/* 事件块（v0.6.3 滴答式）：去掉粗左边框，改为品类色的细描环 + 纯粉彩底，
+   时间行保留（周视图带结束时间）。深色/玻璃主题的覆盖规则在文件后部。 */
+.event{background:var(--event-bg,var(--soft));color:var(--event-ink,var(--green-ink));border-radius:7px;padding:5px 8px;margin-bottom:6px;cursor:grab;min-width:0;text-align:left;width:100%;display:block;line-height:1.4;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--event-border,var(--check)) 26%,transparent)}
+.event:hover{background:color-mix(in srgb,var(--event-border,var(--check)) 12%,var(--event-bg,var(--soft)))}
+.event .event-title{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event .event-time{font-size:10px;opacity:.9;display:flex;align-items:center;gap:4px;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.event.done{opacity:.68}
+.event.done .event-title{text-decoration:line-through}
+.event-important{color:var(--warn-ink);margin-left:auto}
+.day-cell .empty-hint{font-size:11px;color:var(--ink-4);padding:13px 2px;text-align:center;line-height:1.7}
+.more-button{font-size:11px;color:var(--green-ink);padding:0 4px}
+.day-panel{width:272px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;min-height:0}
+.day-panel-inner{border:1px solid var(--border-3);background:var(--surface);border-radius:16px;padding:16px;box-shadow:0 3px 14px #242a2704;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.panel-eyebrow{font-size:11px;color:var(--muted)}
+.panel-title{font-size:23px;font-weight:600;margin:3px 0}
+.panel-subtitle{font-size:12px;color:var(--muted)}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.panel-list{margin:12px 0 18px}
+.task-row{display:flex;align-items:flex-start;gap:10px;padding:13px 0;border-bottom:1px solid var(--line-soft)}
+.task-row:last-child{border-bottom:0}
+/* 勾选框（v0.6.3 滴答式）：圆角方形 + 品类色描边（row() 注入 --cat-c）；勾中仍走品牌绿。 */
+.task-check{height:18px;width:18px;flex-shrink:0;margin-top:2px;border:1.5px solid color-mix(in srgb,var(--cat-c,var(--ink-5)) 55%,var(--ink-5));border-radius:5px;padding:0;background:var(--surface);font-size:11px}
+.task-check:hover{background:var(--soft);border-color:var(--check)}
+.task-check.checked{background:var(--check);color:#fff;border-color:var(--check)}
+.task-info{min-width:0;flex:1;cursor:pointer;border-radius:4px}
+/* 搜索结果定位（v1.4.2）：搜索时清单行末尾的图钉，点了跳周视图并高亮。 */
+.task-locate{flex:none;width:30px;height:30px;color:var(--muted);opacity:.75}
+.task-locate:hover{opacity:1;color:var(--green-ink)}
+.task-info strong{font-size:13px;font-weight:500;display:block;word-break:break-word}
+.task-info p{font-size:11px;color:var(--muted);margin-top:5px;font-variant-numeric:tabular-nums}
+.task-info .tag{display:inline-block;font-size:10px;border-radius:4px;padding:1px 6px;background:var(--chip);color:var(--ink-2);margin-top:6px}
+.task-row.done strong{text-decoration:line-through;color:var(--ink-4)}
+.panel-add{width:100%;border:1px dashed var(--border-2);border-radius:7px;color:var(--ink-2);font-size:12px;padding:9px}
+/* 习惯打卡（今天视图分区）：圆圈打卡 + 名称/连续天数 + 本周回顾圆点。 */
+.habit-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.habits-section .habit-row:last-of-type{border-bottom:0}
+.habit-check{height:22px;width:22px;flex-shrink:0;border:1.5px solid var(--ink-5);border-radius:50%;padding:0;background:var(--surface);font-size:12px;color:inherit}
+.habit-check:hover{background:var(--soft);border-color:var(--check)}
+.habit-check.checked{background:var(--check);color:#fff;border-color:var(--check)}
+.habit-check.notdue{opacity:.4}
+.habit-main{min-width:0;flex:1;text-align:left}
+.habit-name{font-size:13px;font-weight:500;padding:2px 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.habit-meta{font-size:11px;color:var(--muted);margin-top:3px;font-variant-numeric:tabular-nums}
+.habit-dots{display:flex;gap:4px;flex-shrink:0}
+.habit-dot{width:8px;height:8px;border-radius:50%;background:var(--chip)}
+.habit-dot.done{background:var(--check)}
+.habit-dot.today{box-shadow:0 0 0 1.5px var(--dot)}
+.habit-dot.future{visibility:hidden}
+.habit-add{width:100%;border:1px dashed var(--border-2);border-radius:7px;color:var(--ink-2);font-size:12px;padding:9px;margin-top:8px}
+.habit-add:hover{background:var(--hover-2);border-color:var(--border-2)}
+.habit-weekdays{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:7px}
+/* 数据统计弹窗：三张数字卡 + 近 7 天柱状 + 分类分布条。 */
+.stats-body{min-height:320px}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+.stats-card{background:var(--hover-2);border-radius:11px;padding:13px 14px;display:flex;flex-direction:column;gap:4px}
+.stats-card span{font-size:11px;color:var(--muted)}
+.stats-card strong{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}
+.stats-card strong small{font-size:11px;color:var(--muted);margin-left:4px;font-weight:400}
+.stats-heading{font-size:13px;font-weight:600;color:var(--ink-2);margin:16px 0 10px}
+.stats-bars{display:flex;gap:8px;align-items:stretch;height:132px}
+.stats-bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.stats-bar-num{font-size:10px;color:var(--muted);height:13px;font-variant-numeric:tabular-nums}
+.stats-bar-track{flex:1;width:100%;max-width:34px;background:var(--chip);border-radius:6px;display:flex;align-items:flex-end;overflow:hidden}
+.stats-bar-fill{display:block;width:100%;background:var(--check);border-radius:6px 6px 0 0;min-height:2px}
+.stats-bar-label{font-size:10px;color:var(--muted);white-space:nowrap}
+.stats-cats .stats-cat-row{display:flex;align-items:center;gap:10px;margin:7px 0}
+.stats-cat-name{font-size:12px;color:var(--ink-2);width:64px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats-cat-track{flex:1;height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
+.stats-cat-track i{display:block;height:100%;border-radius:4px}
+.stats-cat-num{font-size:12px;color:var(--muted);min-width:26px;text-align:right;font-variant-numeric:tabular-nums}
+.empty-panel{padding:28px 2px;text-align:center}
+.empty-icon{width:43px;height:43px;border-radius:50%;background:var(--chip);color:var(--check);display:grid;place-items:center;margin:0 auto 12px}
+.empty-panel p{font-size:13px;color:var(--ink-2)}
+.empty-panel small{font-size:11px;color:var(--ink-4);display:block;margin-top:5px}
+.week-focus{margin-top:0;flex-shrink:0;background:var(--surface);border:1px solid var(--border-3);border-radius:16px;padding:15px 16px;color:var(--ink-2);box-shadow:0 3px 14px #242a2704}
+.week-focus h3{font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.week-focus p{font-size:11px;margin-top:9px;color:var(--ink-2);line-height:1.8}
+.week-focus strong{font-size:24px;font-weight:600;color:var(--green-ink)}
+.progress-track{height:5px;background:var(--chip);border-radius:3px;margin-top:9px;overflow:hidden}
+.progress-track i{display:block;height:100%;background:var(--check);border-radius:3px}
+.app-footer{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;margin-top:10px;flex-shrink:0}
+.app-footer svg{width:13px;height:13px}
+.footer-right{margin-left:auto}
+/* 视图内容区：flex 撑满 planner 剩余高度；清单/四象限/看板超长时在这里滚，
+   四周视图由 [data-mode=four] 关掉滚动、让网格正好填满。 */
+.calendar-content{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.view-enter{min-height:100%;display:flex;flex-direction:column}
+.search-row{display:flex;align-items:center;margin:0 16px 12px;border:1px solid var(--border-2);border-radius:8px;padding:6px 9px;color:var(--ink-2);background:var(--surface-2)}
+.search-row input{border:0;outline:0;flex:1;padding:4px 8px;min-width:0;background:transparent;color:var(--ink);font-size:13px}
+.list-view{padding:0 23px 16px}
+.list-group-title{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:var(--ink-2);margin:24px 0 6px}
+.list-group-title span{font-size:11px;padding:0 6px;background:var(--chip);color:var(--ink-2);border-radius:5px;font-weight:500}
+.list-day-add{display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding:6px 9px;border:1px solid var(--border-2);border-radius:7px;background:var(--soft);color:var(--green);font-size:12px;font-weight:500;white-space:nowrap}
+.list-day-add svg{width:15px;height:15px}
+.list-day-add:hover{background:var(--soft);border-color:var(--border-2)}
+.list-day-add:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.list-view .task-row{padding:14px 0;align-items:center}
+.list-view .task-info{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.list-view .task-info strong{flex:1;min-width:150px;font-size:14px}
+.list-view .task-info p{margin:0;font-size:12px}
+.list-view .task-info .tag{margin:0;font-size:11px}
+.overdue-group .list-group-title{color:var(--warn)}
+.overdue-group .list-group-title span{background:var(--warn-bg);color:var(--warn-ink)}
+.group-description{font-size:12px;color:var(--warn-ink);margin:0 0 6px}
+.overdue-date{display:inline-block;background:var(--warn-bg);border-radius:5px;padding:0 6px;font-size:11px;line-height:1.7;color:var(--warn-ink)}
+/* 四象限视图：2×2 网格，每格内是普通 task-row；重要紧急格用暖色描边强调。
+   行高 1fr 填满 planner，格子内部各自滚动。 */
+.matrix-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:4px 23px 16px;flex:1;min-height:0}
+.quadrant{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px 8px;min-width:0;display:flex;flex-direction:column;min-height:0}
+.quadrant.q-iu{border-color:var(--warn-line);box-shadow:0 2px 10px var(--warn)0d}
+.quadrant h3{font-size:13px;font-weight:600;color:var(--ink-2);margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.quadrant h3 span{font-size:11px;padding:0 6px;background:var(--chip);color:var(--ink-2);border-radius:5px;font-weight:500}
+.quadrant.q-iu h3{color:var(--warn-ink)}
+.quadrant.q-iu h3 span{background:var(--warn-bg);color:var(--warn-ink)}
+.quadrant-list{margin-top:8px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+.quadrant-list .task-row{padding:11px 0}
+.quadrant-empty{font-size:12px;color:var(--ink-4);padding:14px 2px;text-align:center}
+/* 看板视图：按优先级三列，卡片可拖拽换列（换优先级）。列高填满 planner，列表内部滚动。 */
+.board-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:4px 23px 16px;flex:1;min-height:0;align-items:stretch}
+.board-column{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px 8px;min-width:0;display:flex;flex-direction:column;min-height:0}
+.board-column.q-iu{border-color:var(--warn-line);box-shadow:0 2px 10px var(--warn)0d}
+.board-column.q-iu h3{color:var(--warn-ink)}
+.board-column.q-iu h3 span{background:var(--warn-bg);color:var(--warn-ink)}
+.board-list{margin-top:8px;flex:1;min-height:44px;overflow-y:auto;scrollbar-width:thin}
+.board-card{border-radius:8px;cursor:grab}
+.board-card:hover{background:var(--hover-2)}
+.board-card .task-row{padding:11px 0}
+.board-column.dragover{background:var(--soft);box-shadow:inset 0 0 0 2px var(--check)}
+.board-empty-note{font-size:11px;color:var(--ink-4);padding:2px 4px 0}
+.due-date{display:inline-block;background:var(--chip);border-radius:5px;padding:0 6px;font-size:11px;line-height:1.7;color:var(--ink-2)}
+.empty-state{padding:85px 30px;text-align:center}
+.empty-state h3{font-size:16px;font-weight:500;margin:12px 0;color:var(--ink-2)}
+.empty-state p{color:var(--ink-2);font-size:13px}
+.empty-state button{margin-top:22px}
+.week-scroll{flex:1;min-height:0;overflow:auto;position:relative;scrollbar-width:thin}
+.week-header{display:grid;grid-template-columns:48px repeat(7,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface-2)}
+.week-header button{display:flex;flex-direction:column;font-size:11px;color:var(--muted);padding:9px;gap:3px}
+.week-header b{font-size:17px;font-weight:500;color:var(--ink-2);min-width:28px;height:28px;display:grid;place-items:center}
+.week-header .today b{border-radius:50%;background:var(--green);color:#fff}
+.week-body{display:grid;grid-template-columns:48px repeat(7,minmax(0,1fr));height:1728px}
+.time-labels>div{height:72px;font-size:10px;text-align:center;color:var(--ink-4);font-variant-numeric:tabular-nums}
+.week-column{position:relative;border-right:1px solid var(--line)}
+.hour-cell{height:72px;border-top:1px solid var(--line);cursor:pointer}
+.hour-cell:hover{background:var(--surface-2)}
+.week-event{position:absolute;margin:0;min-height:24px;overflow:hidden;z-index:2;padding:4px}
+.now-line{position:absolute;left:0;right:0;border-top:1px solid var(--now);z-index:3;pointer-events:none}
+.now-line:before{content:'';width:5px;height:5px;border-radius:50%;background:var(--now);position:absolute;top:-3px;left:0}
+.reminder-row{padding:20px 0;border-bottom:1px solid var(--line)}
+.reminder-row h3{font-size:14px;font-weight:600}
+.reminder-row p{font-size:12px;color:var(--muted);margin:6px 0 12px}
+.reminder-row .actions{display:flex;gap:7px;flex-wrap:wrap}
+.secondary{padding:9px 16px;border:1px solid var(--border-2);border-radius:9px;background:var(--surface);color:var(--ink-2);box-shadow:0 1px 3px #20262203}
+.secondary:hover{background:var(--hover-2)}
+.spacer{flex:1}
+.danger-button{color:var(--danger);font-size:12px;padding:9px 12px;border-radius:6px}
+.danger-button:hover{background:var(--danger-bg)}
+.full-width{width:100%}
+dialog{border:1px solid var(--border-2);border-radius:16px;padding:20px;width:515px;max-width:calc(100vw - 32px);max-height:94vh;overflow:auto;color:var(--ink);box-shadow:0 22px 100px #21232922;background:var(--surface)}
+/* 【不再用 backdrop-filter】部分核显驱动上它会让新弹出的对话框层迟迟不重绘
+   （拖动主窗口才强制出现，见 nanqi/webengine.py 对 --disable-direct-composition
+   的说明）；改用纯半透明底色，观感接近且不引入额外的合成层。 */
+dialog::backdrop{background:#292a304d}
+dialog[open]{animation:nanqi-dialog-in var(--dur-sheet) var(--ease-emphasized)}
+@keyframes nanqi-dialog-in{from{opacity:0;transform:translateY(16px) scale(.97)}}
+/* 退场（v1.2 细节打磨）：160ms 淡出下沉——退出比入场快、走同一条 translateY
+   路径（进出同路径）。由 renderer.js closeDialog() 挂 .closing 触发；底板
+   ::backdrop 永不参与动画（软件渲染全窗重绘）。软件模式 JS 直接跳过。 */
+dialog.closing{animation:nanqi-dialog-out var(--dur-fast) var(--ease-exit) both}
+@keyframes nanqi-dialog-out{to{opacity:0;transform:translateY(14px) scale(.97)}}
+/* ── 软件渲染降级（v1.2 UI 实测门控，renderer.js 挂 software 类）──────────────
+   软件渲染没有 GPU 合成：入场动画每一帧都是大块 CPU 光栅化，实测弹窗打开后的
+   下一帧要等 0.5-1.7s、关闭 1.7s；大半径模糊阴影（100px/60px）在软件光栅化里
+   也按帧收费。所以软件模式下弹窗/气泡直接呈现（不逐帧动画）、阴影收紧到轻量
+   半径——「立即出现」在观感上就是最快的反馈。GPU 模式（nanqiRenderMode=gpu）
+   不挂 software 类，完整动效照常。 */
+html.software dialog[open]{animation:none}
+/* popover 动画在软件渲染下重新放行（2026-12-06 帧成本实测：rAF 差分 15 帧、
+   中位 16.5ms、无一帧超 32ms = 满 60fps；小元素 + 轻阴影，与弹窗不同级）。
+   弹窗与视图入场仍保持瞬时——实测有 124ms-960ms 的阻塞帧，见 bench_anim_software.py。 */
+html.software dialog{box-shadow:0 14px 40px #2123292e}
+html.software .tools-popover,html.software .extras-popover{box-shadow:0 10px 26px #21232926}
+.modal-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:23px}
+.modal-head h2{font-size:23px;font-weight:600;letter-spacing:-.3px}
+.modal-head .icon-button{font-size:23px}
+.field{display:block;font-size:13px;color:var(--ink-2);margin-bottom:16px}
+.field input,.field select,.field textarea{display:block;margin-top:7px;width:100%;border:1px solid var(--border-2);border-radius:8px;background:var(--surface-2);padding:10px 11px;color:var(--ink);font-size:14px;min-height:42px}
+.field textarea{resize:vertical}
+.field input[name=title]{font-size:16px;padding:12px}
+.field input::placeholder,.field textarea::placeholder{color:var(--ink-5)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}
+.optional{color:var(--ink-4);margin-left:5px;font-size:11px}
+.checkbox-label{display:flex;align-items:center;gap:7px;color:var(--ink-2);font-size:13px}
+.checkbox-label input{accent-color:var(--green);height:15px;width:15px}
+.form-hint{font-size:12px;color:var(--muted);margin-top:13px}
+.modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+.error-message{font-size:12px;color:var(--danger);margin-top:10px}
+.setting-line{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:16px 0;gap:15px}
+.setting-line strong{font-size:14px;font-weight:500}
+.setting-line p{font-size:12px;color:var(--muted);margin-top:4px}
+.setting-line input{accent-color:var(--green);height:18px;width:18px}
+/* 「一键添加」类型选择：三个大按钮，各自标明属于第一/第二课堂。 */
+.import-choices{display:grid;gap:10px;margin:14px 0 6px}
+.dialog-subtitle{margin:2px 0 0;font-size:12px;font-weight:400;color:var(--muted)}
+.import-choice{display:flex;align-items:center;column-gap:13px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 15px;cursor:pointer;transition:border-color var(--dur-fast) var(--ease-standard),box-shadow var(--dur-fast) var(--ease-standard),transform var(--dur-fast) var(--ease-standard)}
+.import-choice:hover{border-color:var(--green);box-shadow:0 6px 18px rgba(46,80,65,.1);transform:translateY(-1px)}
+.import-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;background:var(--soft);color:var(--green-ink)}
+.import-icon .ui-icon{width:18px;height:18px}
+.import-body{display:flex;flex-direction:column;gap:3px;min-width:0}
+.import-body strong{font-size:15px;font-weight:600;color:var(--ink)}
+.import-desc{font-size:12px;color:var(--muted);line-height:1.5}
+/* 粘贴批量导入（v1.4.2）：多行文本 + 识别预览。 */
+#paste-input{width:100%;border:1px solid var(--border-2);border-radius:10px;background:var(--surface-2);padding:11px 12px;color:var(--ink);font-size:14px;line-height:1.6;resize:vertical;min-height:132px}
+.paste-toolbar{display:flex;align-items:center;gap:12px;margin:12px 0 2px}
+.paste-progress{font-size:12px;color:var(--muted)}
+.paste-preview{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;margin:10px 0 2px;padding:2px}
+.paste-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.paste-row-title{font-size:13.5px;font-weight:600;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.paste-row-meta{font-size:12px;color:var(--muted);flex:none}
+/* 数字输入框（天气坐标 / 课程平移）：不能沿用复选框的 18px 方框，否则填不进数字。 */
+.weather-coords,.shift-controls{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.theme-select{height:32px;border:1px solid var(--border-2);border-radius:8px;background:var(--surface);color:var(--ink);font-size:12px;padding:0 8px}
+.weather-coords input,.shift-controls input{accent-color:var(--green);height:32px;width:82px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:12px;background:var(--surface);color:inherit}
+.shift-controls input{width:64px;text-align:center}
+.notice{background:var(--hover-2);border-radius:11px;padding:14px;margin:16px 0;color:var(--ink-2);font-size:12px;line-height:1.8}
+.notice strong{font-size:13px;font-weight:500}
+.notice p{margin-top:5px}
+.backup-row{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.backup-row .secondary{font-size:12px}
+.data-path{color:var(--ink-4);font-size:11px;word-break:break-all;margin-top:12px}
+#test-reminder{margin-top:18px}
+#quit{margin-top:12px}
+#confirm-dialog h2{font-size:19px;margin-bottom:12px}
+#confirm-dialog p{color:var(--ink-2);font-size:13px}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(10px);background:#343b37;color:#f7faf4;border-radius:9px;box-shadow:0 6px 24px #2022251a;padding:10px 12px 10px 22px;font-size:13px;opacity:0;pointer-events:none;transition:opacity var(--dur-base) var(--ease-standard),transform var(--dur-base) var(--ease-standard);z-index:10;max-width:70vw;display:flex;align-items:center;gap:12px}
+#toast.visible{opacity:1;transform:translateX(-50%) translateY(0)}
+/* toast 操作按钮（如撤销）：容器整体穿透，按钮自己恢复可点；深底上用浅绿强调。 */
+#toast-action{pointer-events:auto;color:#b9dcc6;font-size:13px;font-weight:600;padding:5px 12px;border-radius:6px;flex-shrink:0}
+#toast-action:hover{background:#ffffff1f}
+#toast-action:active{background:#ffffff2e}
+/* 窗口最小尺寸 1050×720（main_window.py），断点只做紧凑化，不再把右栏堆到
+   下方——堆叠会让内容必然超高、需要滚动，与「一窗装下所有东西」矛盾。 */
+@media(max-width:1350px){
+ .brand{font-size:20px;letter-spacing:0;gap:8px}
+ .workspace{padding:16px 18px 10px}.day-panel{width:244px}.sidebar{width:192px}.sidebar-inner{padding-left:13px;padding-right:13px}
+ .content-layout{gap:12px}.calendar-toolbar{padding:11px 11px 8px}
+ .date-navigation h2{font-size:14px;margin:0 4px}.segmented button{padding:4px 9px}
+ .day-panel-inner{padding:14px 12px}.view-options{padding-left:14px;padding-right:14px;gap:10px}
+}
+@media(max-width:1150px){
+.sidebar{width:178px}.sidebar-inner{padding-left:11px;padding-right:11px}.workspace{padding:14px 14px 8px}.page-header{gap:10px}.page-header p{display:none}
+ .day-panel{width:226px}.day-panel-inner{padding:13px 11px}.panel-title{font-size:19px}
+ .panel-heading{margin-bottom:5px}.panel-list{margin-top:7px}.panel-list .task-row{padding:9px 0}
+ .summary{gap:8px}.stat-card{padding:8px 11px;gap:8px;min-height:54px}
+ .stat-icon{width:28px;height:28px}.stat-copy{gap:1px 8px}.stat-number{font-size:17px}.stat-copy>span:not(.stat-number){font-size:11px}
+ .header-actions{gap:3px}.widget-entry{font-size:12px!important;padding:6px 9px!important}.calendar-toolbar{flex-wrap:nowrap}
+ .task-row,.list-view .task-row,.quadrant-list .task-row,.board-card .task-row{padding-inline:8px;margin-inline:-8px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+
+/* Reminder copy stays visible while the task list scrolls. */
+.reminder-window{height:100vh;display:flex;flex-direction:column;padding:22px 24px 16px;background:#f8f9f8;overflow:hidden}
+.reminder-heading{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px;font-size:12px;color:var(--muted);flex-shrink:0}
+#quote-count{font-size:11px}
+.reminder-quote{background:#edf4ef;border:1px solid var(--line-soft);border-radius:15px;padding:17px 18px 11px;flex-shrink:0}
+.reminder-quote h1{font-size:21px;line-height:1.6;font-weight:600;letter-spacing:0;color:var(--green-ink);overflow-wrap:anywhere}
+.reminder-quote-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+#quote-source{font-size:11px;font-style:normal;color:var(--ink-2);min-width:0;overflow-wrap:anywhere}
+#quote-next{font-size:11px;color:var(--green);padding:5px 6px;flex-shrink:0}
+.reminder-list{flex:1;min-height:0;overflow-y:auto;margin-top:5px;padding-right:3px;scrollbar-width:thin}
+.reminder-list .reminder-row h3{overflow-wrap:anywhere}
+.reminder-footer{flex-shrink:0;padding-top:12px;border-top:1px solid var(--line);margin-top:8px}
+#reminder-error:empty{display:none}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   视图切换过渡（观感优化）
+   渲染时会把 #calendar 的内容整体重建，这里给新内容套一层 .view-enter，
+   用一次很短的上浮淡入代替「硬切」。只动 opacity 与 transform。
+
+   【何时播】只有真正换视图/模式时才播：renderer.js 在每次渲染时对比
+   「视图|模式」，同视图的数据更新会给 <html> 挂 no-enter 关掉动画——
+   软件渲染下动画的每一帧都是整窗重绘，每点一下都淡入一次就是「卡」的
+   主要观感来源（v0.6.2 门控）。
+   ─────────────────────────────────────────────────────────────────────────── */
+@keyframes nanqi-view-enter{
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:none}
+}
+.view-enter{
+  animation:nanqi-view-enter var(--dur-base) var(--ease-emphasized) both;
+  /* 不加 will-change：入场动画只播一次，常驻合成层在软件渲染下会让后续每次
+     重绘都背上这层的开销（v0.6.3 移除），动画本身不受影响。 */
+}
+/* 迷你日历与侧栏跟着一起淡入，避免只有主区域在动、旁边「跳」一下 */
+#day-panel .day-panel-inner{
+  animation:nanqi-view-enter var(--dur-slow) var(--ease-emphasized) both;
+}
+/* 数据更新（同一视图重建）不播入场动画 */
+html.no-enter .view-enter,html.no-enter #day-panel .day-panel-inner{animation:none}
+/* 软件渲染下入场动画的每一帧都是整窗重绘（v0.6.2 弹窗门控的同款逻辑），
+   视图切换本来就伴随一次整窗重绘，再叠 15-20 帧重绘就是「切换卡」的来源 */
+html.software .view-enter,html.software #day-panel .day-panel-inner{animation:none}
+/* 系统设置里要求减少动态效果时，一律不加动画（无障碍） */
+@media (prefers-reduced-motion:reduce){
+  .view-enter,#day-panel .day-panel-inner{animation:none}
+  *{scroll-behavior:auto!important}
+}
+
+/* 提醒定位高亮（v1.4.1）：点提醒跳到周视图后，目标任务块用品牌绿描边闪两下
+   （1.2s × 2 ≈ 2.4s 后由 renderer.js 移除 class）。只动 box-shadow，软件渲染
+   下也安全；编辑器弹窗开着时高亮在遮罩后面，关掉弹窗仍可看到（剩余时长内）。 */
+@keyframes locate-flash{
+  0%,100%{box-shadow:0 0 0 0 transparent}
+  35%{box-shadow:0 0 0 3px var(--green)}
+}
+.locate-flash{animation:locate-flash 1.2s var(--ease-emphasized) 2;border-radius:7px}
+@media (prefers-reduced-motion:reduce){
+  .locate-flash{animation:none;box-shadow:0 0 0 3px var(--green)}
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   简化编辑器：自由文本输入 + 识别气泡 + Markdown 预览 + ⋯ 弹出面板
+   ─────────────────────────────────────────────────────────────────────────── */
+.toolbar-actions{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.quick-input-row{display:flex;align-items:flex-end;gap:8px}
+#quick-input{flex:1;min-width:0;border:1px solid var(--border-2);border-radius:10px;background:var(--surface-2);padding:11px 12px;color:var(--ink);font-size:14px;line-height:1.6;resize:vertical;min-height:88px}
+#quick-input::placeholder{color:var(--ink-5)}
+#more-options{flex-shrink:0;width:38px;height:38px;font-size:19px;border:1px solid var(--border-2);border-radius:9px;background:var(--surface-2);color:var(--ink-2)}
+#more-options:hover{background:var(--soft)}
+#ai-parse{flex-shrink:0;width:38px;height:38px;font-size:12px;font-weight:600;letter-spacing:.3px;border:1px solid #cfe0d4;border-radius:9px;background:var(--soft);color:var(--green-ink)}
+#ai-parse:hover{background:var(--soft)}
+#ai-parse:disabled{opacity:.55;cursor:default}
+.ai-actions{display:flex;gap:6px;margin-top:8px}
+.ai-action{padding:3px 12px;font-size:12px;font-weight:500;color:var(--ink-3);background:transparent;border:1px solid var(--border-2);border-radius:999px;cursor:pointer}
+.ai-action:hover{background:var(--soft);color:var(--green-ink);border-color:#cfe0d4}
+.ai-action:disabled{opacity:.55;cursor:default}
+:root[data-theme=dark] .ai-action:hover{background:#243329;color:#8fc0a4;border-color:#3a5646}
+:root[data-theme=glass] .ai-action:hover{background:rgba(53,113,93,.13);color:#27604a;border-color:rgba(53,113,93,.34)}
+.ai-controls{display:flex;gap:8px;flex-shrink:0}
+.parsed-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.parsed-chips:empty{display:none}
+.chips-label{font-size:11px;color:var(--ink-4)}
+.chip{font-size:11px;background:var(--soft);color:var(--green-ink);border-radius:6px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.markdown-preview{margin-top:10px;border:1px dashed var(--border-2);border-radius:10px;background:var(--surface-2);padding:10px 13px;font-size:13px;line-height:1.7;max-height:190px;overflow:auto;color:var(--ink)}
+.markdown-preview h1,.markdown-preview h2,.markdown-preview h3,.markdown-preview h4{margin:8px 0 4px;font-weight:600;color:var(--green-ink)}
+.markdown-preview h1{font-size:17px}.markdown-preview h2{font-size:16px}.markdown-preview h3{font-size:14px}.markdown-preview h4{font-size:13px}
+.markdown-preview p{margin:4px 0}
+.markdown-preview ul,.markdown-preview ol{margin:4px 0;padding-left:22px}
+.markdown-preview blockquote{margin:6px 0;padding:2px 10px;border-left:3px solid var(--check);color:var(--ink-2);background:var(--soft);border-radius:0 6px 6px 0}
+.markdown-preview code{background:var(--chip);border-radius:4px;padding:1px 5px;font-size:12px}
+.markdown-preview pre{background:var(--chip);border-radius:8px;padding:10px 12px;overflow:auto;margin:6px 0}
+.markdown-preview pre code{background:none;padding:0}
+.markdown-preview a{color:var(--green-link)}
+.markdown-preview hr{border:0;border-top:1px solid var(--line-soft);margin:8px 0}
+#task-form{position:relative}
+.tools-wrap{position:relative;display:flex}
+.tools-popover{position:absolute;right:0;top:44px;z-index:6;min-width:172px;background:var(--surface);border:1px solid var(--border-2);border-radius:12px;box-shadow:0 18px 60px #21232926;padding:6px;display:flex;flex-direction:column;gap:2px}
+.tools-item{display:flex;align-items:center;gap:9px;border:0;background:none;padding:9px 12px;border-radius:9px;font-size:13px;color:var(--ink);cursor:pointer;text-align:left;font-family:inherit}
+.tools-item:hover{background:var(--hover-2)}
+.tools-item .ui-icon{width:16px;height:16px;flex:none}
+.tools-popover,.extras-popover{transform-origin:top right;animation:nanqi-pop-in var(--dur-base) var(--ease-emphasized)}
+@keyframes nanqi-pop-in{from{opacity:0;transform:translateY(-8px) scale(.98)}}
+.extras-popover{position:absolute;right:0;top:118px;z-index:5;width:430px;max-width:100%;background:var(--surface);border:1px solid var(--border-2);border-radius:14px;box-shadow:0 18px 60px #21232926;padding:16px 18px 6px;max-height:min(66vh,560px);overflow:auto}
+.extras-popover .field{margin-bottom:12px;font-size:12px}
+.extras-popover .field input,.extras-popover .field select{min-height:36px;padding:7px 9px;font-size:13px}
+.extras-popover .checkbox-label{margin:2px 0 12px}
+.attachment-block{border-top:1px solid var(--line);padding-top:12px;margin-bottom:10px}
+.attachment-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink-2);margin-bottom:8px}
+.attachment-chip{display:inline-flex;align-items:center;gap:2px;background:var(--chip);border:1px solid var(--line-soft);border-radius:7px;padding:2px 4px 2px 9px;margin:0 6px 6px 0;font-size:12px;max-width:100%}
+.attachment-name{color:var(--green-link);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 0}
+.attachment-remove{color:var(--ink-4);width:22px;height:22px;border-radius:5px}
+.attachment-remove:hover{color:var(--danger);background:var(--danger-bg)}
+.attachment-empty{font-size:12px;color:var(--ink-4)}
+.kind-badge{font-size:10px;background:var(--badge-bg);color:var(--badge-ink);border-radius:4px;padding:1px 6px;vertical-align:1px}
+.tag-plain{margin-left:6px;background:var(--chip)!important;color:var(--ink-2)!important}
+/* 分类管理对话框 */
+#categories-dialog{width:470px}
+.category-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.category-row input[type=color]{width:34px;height:30px;border:1px solid var(--border-2);border-radius:7px;background:var(--surface);padding:2px;cursor:pointer}
+.category-row .category-name{flex:1;min-width:0;border:1px solid var(--border-2);border-radius:7px;background:var(--surface-2);padding:7px 10px;font-size:13px;color:var(--ink)}
+.category-count{font-size:11px;color:var(--ink-4);white-space:nowrap}
+.category-delete{font-size:12px;color:var(--danger)}
+.category-delete:disabled{color:var(--ink-5)}
+.category-add{display:flex;gap:9px;margin-top:16px}
+.category-add input{flex:1;min-width:0;border:1px solid var(--border-2);border-radius:8px;background:var(--surface-2);padding:9px 11px;font-size:13px}
+.category-add .secondary{font-size:12px;white-space:nowrap}
+
+/* ── 日面板头部：日期绝不能被挤成竖排 ────────────────────────────────────────
+   用户截图里的「10 月 23 日」竖着排、和「‹ 今天 ›」叠在一起就是这个 bug：
+   `.panel-heading` 是 flex 容器，日期块和导航按钮抢宽度；日期块作为 flex item
+   的 min-width 是 auto（即 min-content），而中文可以在任意字符间换行，
+   于是它被压到 **1 个字宽**（实测 26px），整串日期变成竖排。
+   解法：日期块 min-width:0 + flex:1（可以压缩但不会塌成一列）+ 标题 nowrap；
+   真的放不下时让导航换到下一行，而不是互相压盖。 */
+.panel-heading{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px}
+.panel-heading>.day-nav{margin-left:auto;flex:0 0 auto}
+.panel-date{flex:1 1 100px;min-width:0}
+.panel-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-eyebrow,.panel-subtitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day-nav{display:flex;align-items:center;gap:2px}
+.day-nav .icon-button{height:26px;min-width:24px;font-size:16px;padding:0 3px}
+.day-nav .text-button{font-size:12px;padding:2px 8px;white-space:nowrap}
+.panel-list{overflow-x:hidden}
+.panel-list .task-row{min-width:0}
+.week-focus{min-width:0}
+.week-focus p{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.week-focus p span{float:none!important;margin-top:0!important;white-space:nowrap}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   深色模式（v0.4.0）
+   JS 把解析后的主题写到 <html data-theme="dark|light">（见 renderer.js 的
+   applyTheme），这里只做变量覆盖与少量组件微调。便签窗口有自己的主题系统
+   （widget.css 的 sage/cream/lavender），独立窗口（提醒弹窗）不带 data-theme，
+   自动保持浅色——它们是临时窗口，跟随主窗口反而会闪。
+   ─────────────────────────────────────────────────────────────────────────── */
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --bg:#17191c;--ink:#e6e8eb;--muted:#98a0a8;--line:#2c3034;--soft:#232e28;
+ --green:#3f8567;--work:#4e9279;--study:#9a8cc0;--life:#c99a5e;
+ --surface:#1e2125;--surface-2:#1a1d20;--chip:#262a2e;--hover:#272b30;--hover-2:#22262a;
+ --border-2:#32373c;--border-3:#2c3034;--line-soft:#272b2f;
+ --ink-2:#b3bac1;--ink-3:#98a0a8;--ink-4:#7d858d;--ink-5:#636b72;
+ --green-ink:#a8c6b4;--green-link:#7fb8a0;
+ --check:#5e9c7f;--dot:#5e9c7f;
+ --nav-active:#243329;--nav-active-ink:#8fc0a4;--nav-count-bg:#2c3d33;
+ --sidebar-bg:rgba(22,25,28,.92);
+ --warn:#c98a66;--warn-ink:#d3a67f;--warn-bg:#382e24;--warn-line:#54432f;
+ --danger:#d08a7d;--danger-bg:#3a2622;--now:#d09068;
+ --badge-bg:#282c3e;--badge-ink:#a2aade;
+}
+/* 分类色块（计划卡片）：浅色主题用 category.bg+ink，深色改用 category.color
+   （中间调）往深底色上混——inline style 里的自定义属性照常生效，只有用法换掉。 */
+:root[data-theme=dark] .event{background:color-mix(in srgb,var(--event-border,var(--check)) 18%,var(--surface));color:color-mix(in srgb,var(--event-border,var(--check)) 62%,#fff)}
+:root[data-theme=dark] .event:hover{background:color-mix(in srgb,var(--event-border,var(--check)) 26%,var(--surface))}
+:root[data-theme=dark] .task-info .tag{background:color-mix(in srgb,var(--cat-c,var(--check)) 20%,var(--surface))!important;color:color-mix(in srgb,var(--cat-c,var(--check)) 62%,#fff)!important}
+:root[data-theme=dark] .tag-plain{background:var(--chip)!important;color:var(--ink-2)!important}
+:root[data-theme=dark] dialog::backdrop{background:#00000080}
+:root[data-theme=dark] #ai-parse{background:#243329;border-color:#3a5646;color:#8fc0a4}
+:root[data-theme=dark] #ai-parse:hover{background:#2a3d31}
+:root[data-theme=dark] #ai-parse:disabled{opacity:.55}
+:root[data-theme=dark] .primary:hover{background:#327259}
+
+/* ── 液态玻璃主题（data-theme=glass，v0.6.0 引入、v0.6.1 重做材质层）──────────
+   浅色玻璃拟态，分四层：
+   ① 背景层：body 一张柔和极光渐变，是所有玻璃面「采样」的底色；
+   ② 玻璃材质层：v0.6.1 起由 glass-material.js 用 WebGL 渲染真折射玻璃
+      （侧栏与弹窗这两类「外壳」），本文件只保留无 WebGL2 时的半透明降级；
+      v0.6.0 的 backdrop-filter 已全部移除——软件渲染下它等价于每次重绘
+      一次全屏模糊，是卡顿主因（浅色/深色主题从未用过它）；
+   ③ 清晰前景层：文字与图标不进任何模糊，靠比浅色主题更深的 ink 值保证
+      半透明底上的对比度；
+   ④ 反馈层：悬停/选中/焦点照旧走变量，色值换成半透明白与玻璃绿。
+   ─────────────────────────────────────────────────────────────────────────── */
+:root[data-theme=glass]{
+ color-scheme:light;
+ --bg:#eef1f6;--ink:#242933;--muted:#5d6673;--line:rgba(43,58,76,.11);
+ --green:#35715d;--soft:rgba(53,113,93,.13);
+ --work:#417c6a;--study:#7c6ca8;--life:#a4783f;
+ --surface:rgba(255,255,255,.66);--surface-2:rgba(255,255,255,.46);
+ --chip:rgba(255,255,255,.55);--hover:rgba(255,255,255,.72);--hover-2:rgba(255,255,255,.44);
+ --border-2:rgba(255,255,255,.82);--border-3:rgba(43,58,76,.13);--line-soft:rgba(43,58,76,.08);
+ --ink-2:#59616d;--ink-3:#6b7480;--ink-4:#7d8794;--ink-5:#96a0ac;
+ --green-ink:#3d5749;--green-link:#2e6b52;
+ --check:#4f8a6c;--dot:#5e9478;
+ --nav-active:rgba(53,113,93,.15);--nav-active-ink:#27604a;--nav-count-bg:rgba(53,113,93,.26);
+ --sidebar-bg:rgba(255,255,255,.5);
+ --warn:#a2603e;--warn-ink:#8a5533;--warn-bg:rgba(162,96,62,.13);--warn-line:rgba(162,96,62,.32);
+ --danger:#a85b4d;--danger-bg:rgba(168,91,77,.13);--now:#c17c60;
+ --badge-bg:rgba(90,95,138,.14);--badge-ink:#535a88;
+}
+/* 背景层。不用 background-attachment:fixed：主区改成内部滚动后 body 本来
+   就不滚，固定附着在软件渲染下只会多一层合成成本；glass-material.js 的
+   静态底图按同一坐标系复刻这张渐变，玻璃面采样才与页面对齐。 */
+:root[data-theme=glass] body{
+ background:
+  radial-gradient(1100px 700px at 8% -4%,#d9efe3 0%,transparent 58%),
+  radial-gradient(1000px 680px at 96% 2%,#e2ddf6 0%,transparent 56%),
+  radial-gradient(960px 720px at 55% 108%,#fbe9d8 0%,transparent 60%),
+  linear-gradient(180deg,#f0f3f7 0%,#e9eef5 100%);
+}
+/* WebGL 玻璃挂载层（glass-material.js）：宿主变透明，canvas 把「底图采样 +
+   折射玻璃」画在宿主背景之上、内容之下。class 只在玻璃主题挂载成功时存在，
+   规则放进主题作用域，避免主题切换瞬间残留样式。 */
+:root[data-theme=glass] .glass-gl{isolation:isolate}
+:root[data-theme=glass] .glass-canvas{
+ position:absolute;left:-39px;top:-39px;width:calc(100% + 78px);height:calc(100% + 78px);
+ z-index:-1;pointer-events:none;display:block;
+}
+/* 玻璃材质层降级底：无 WebGL2 时（或挂载失败）侧栏/弹窗保持半透明白，
+   没有 blur——半透明底在静态极光上依然可读，且软件渲染下零额外成本。 */
+:root[data-theme=glass] .sidebar{
+ background:rgba(255,255,255,.5);
+ border-right-color:rgba(43,58,76,.08);
+ box-shadow:inset 1px 0 0 rgba(255,255,255,.55);
+}
+/* 挂载成功后：宿主底色与描边全部让位给 canvas（玻璃自带 rim 高光轮廓）。 */
+:root[data-theme=glass] .sidebar.glass-gl{background:transparent;border-right-color:transparent;box-shadow:none}
+:root[data-theme=glass] dialog{
+ background:rgba(255,255,255,.72);
+ border-color:rgba(255,255,255,.85);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 24px 70px rgba(48,64,88,.28);
+}
+:root[data-theme=glass] dialog::backdrop{background:#33404f42}
+/* 挂载成功的弹窗：本体透明（canvas 画玻璃），内容收进 .dialog-scroll 滚动，
+   玻璃画布才能固定铺满整窗。inset 高光让位给玻璃 rim；外阴影保留在弹窗
+   元素上，画布盖不住 rect 之外。 */
+:root[data-theme=glass] dialog.glass-gl{
+ background:transparent;border-color:transparent;padding:0;
+ display:flex;flex-direction:column;overflow:hidden;
+ box-shadow:0 24px 70px rgba(48,64,88,.28);
+}
+:root[data-theme=glass] dialog.glass-gl>.dialog-scroll{flex:1;min-height:0;overflow:auto;padding:20px}
+/* 半透明表面上的高光与层次：事件块/统计卡/分组标题条。 */
+:root[data-theme=glass] .event{
+ background:color-mix(in srgb,var(--event-bg,var(--soft)) 82%,transparent);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--event-border,var(--check)) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.4);
+}
+:root[data-theme=glass] .event:hover{background:color-mix(in srgb,var(--event-bg,var(--soft)) 96%,transparent)}
+:root[data-theme=glass] .task-info .tag{background:color-mix(in srgb,var(--cat-c,var(--check)) 16%,rgba(255,255,255,.5))!important;color:var(--green-ink)!important;border:1px solid rgba(255,255,255,.55)}
+:root[data-theme=glass] .stats-card{border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+:root[data-theme=glass] .segmented{border-color:rgba(255,255,255,.6)}
+:root[data-theme=glass] .segmented button.active{background:rgba(255,255,255,.85)}
+:root[data-theme=glass] .field input,:root[data-theme=glass] .field select,:root[data-theme=glass] .field textarea{border-color:rgba(43,58,76,.14);background:rgba(255,255,255,.55)}
+:root[data-theme=glass] #ai-parse{background:rgba(53,113,93,.13);border-color:rgba(53,113,93,.34);color:#27604a}
+:root[data-theme=glass] #ai-parse:hover{background:rgba(53,113,93,.2)}
+:root[data-theme=glass] #ai-parse:disabled{opacity:.55}
+:root[data-theme=glass] .primary:hover{background:#327a62}
+
+/* ── v0.5.0：番茄专注 ───────────────────────────────────────────────────────── */
+#pomodoro-dialog{width:min(380px,92vw)}
+.pomo-stage{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 0 6px}
+.pomo-kind{font-size:12px;letter-spacing:.14em;padding:3px 14px;border-radius:999px;background:var(--soft);color:var(--green-ink)}
+.pomo-kind[data-kind=short]{color:var(--ink-2)}
+.pomo-kind[data-kind=long]{color:var(--warn-ink)}
+.pomo-clock{font-size:54px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:var(--ink)}
+.pomo-goal{font-size:12px;color:var(--muted);margin:0}
+.pomo-target-row{display:block;margin:10px 0 4px}
+.pomo-actions{display:flex;gap:10px;justify-content:center;margin:10px 0 2px}
+.pomo-actions .primary{min-width:132px}
+.pomo-settings{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.pomo-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:8px}
+.pomo-auto{grid-column:1/-1;font-size:12px;color:var(--ink-2)}
+/* 头部按钮上的倒计时角标：会话进行中才显示 */
+.pomo-badge{min-width:36px;padding:1px 4px;border-radius:8px;background:var(--green);color:#fff;font-size:10px;font-weight:600;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums}
+
+/* ── v0.5.0：标签点击筛选 ───────────────────────────────────────────────────── */
+.tag-plain{cursor:pointer;border:0;font:inherit}
+.tag-plain:hover{filter:brightness(.92)}
+.tag-plain.active{outline:2px solid var(--green);outline-offset:1px}
+#sidebar-tags{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 8px}
+.tag-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border-2);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:2px 9px;font-size:11px;cursor:pointer}
+.tag-chip:hover{background:var(--hover)}
+.tag-chip.active{background:var(--nav-active);border-color:var(--green);color:var(--nav-active-ink)}
+.tag-chip span{color:var(--ink-4);font-size:10px}
+
+/* ── v0.5.0：统计增强 ───────────────────────────────────────────────────────── */
+.stats-meta{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 2px;padding:0 2px}
+.stats-row+.stats-row{margin-top:8px}
+
+/* ── v0.6.0：界面焕新（贴近滴答清单观感，三主题经变量同步生效）────────────────
+   右栏（day-panel-inner / week-focus）早已是圆角内容卡，这里把主区拉齐到同一套
+   卡片语言：清单视图从平底浮起为圆角卡；任务行悬停出现药丸浅底（负 margin 让
+   文字零位移）；滚动条、导航与徽标圆角统一。全部走变量，深色/玻璃自动适配。
+   ─────────────────────────────────────────────────────────────────────────── */
+/* 清单卡不刷底色（v1.2.0 性能修复）：整卡高度随内容增长（可到上万 px），
+   滚动容器上的不透明 background 会让软件光栅每个滚动帧都全量重画——CDP 实测
+   连续滚动 228ms/帧，去掉仅这一项后 27ms/帧（border/radius/shadow 均无关）。
+   底色与 .planner 完全同源（都是 var(--surface)），去掉后视觉零差异，
+   浮起感由 border+radius+shadow 承担。玻璃主题在 glass-planner.css 自己刷底，不受影响。 */
+.list-view{border:1px solid var(--line);border-radius:16px;padding:6px 24px 20px;margin-bottom:24px;box-shadow:0 3px 14px #242a2704}
+.task-row,.list-view .task-row,.quadrant-list .task-row,.board-card .task-row{padding-inline:12px;margin-inline:-12px;border-radius:10px;transition:background var(--dur-fast) var(--ease-standard),box-shadow var(--dur-fast) var(--ease-standard)}
+.task-row:hover{background:var(--hover)}
+.board-card:hover{border-radius:10px}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border-3);border-radius:999px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--ink-5);border:3px solid transparent;background-clip:padding-box}
+.nav-item{border-radius:10px}
+.count{border-radius:999px}
+.secondary{transition:background var(--dur-fast) var(--ease-standard),box-shadow var(--dur-fast) var(--ease-standard)}
+.secondary:hover{background:var(--hover-2)}
+.empty-state{padding:64px 30px}
+.empty-icon{background:var(--soft)}
+
+/* ── v0.6.3：开关样式（参照滴答清单显示设置的 iOS 开关）─────────────────────
+   纯 CSS 重绘：只作用于明确挂 .toggle 的复选框（设置页 4 个开关、显示已办、
+   番茄自动开始、重要计划标记）；习惯重复日的复选框保持原样。
+   规则放在文件末尾以覆盖前面 .setting-line input / .checkbox-label input
+   的尺寸定义（同特异性、后者生效）。 */
+input.toggle{-webkit-appearance:none;appearance:none;width:40px;height:24px;flex-shrink:0;margin:0;border:1px solid var(--border-2);border-radius:999px;background:var(--chip);position:relative;cursor:pointer;transition:background var(--dur-fast) var(--ease-standard),border-color var(--dur-fast) var(--ease-standard);vertical-align:middle}
+input.toggle:after{content:'';position:absolute;left:3px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform var(--dur-fast) var(--ease-standard)}
+input.toggle:checked{background:var(--green);border-color:var(--green)}
+input.toggle:checked:after{transform:translateX(14px)}
+input.toggle:disabled{opacity:.45;cursor:not-allowed}
+input.toggle:focus-visible{outline:2px solid var(--check);outline-offset:2px}
+
+/* ── v0.6.3：日程视图（参照滴答清单「日程」时间轴）──────────────────────────
+   左列日期（今天带品牌绿圆底），右列按时间排序的事项条；品类色圆点由
+   agendaItem 注入的 --event-border 提供。整卡居中限宽，长内容在
+   .calendar-content 内滚动（与其他视图一致）。 */
+.agenda-view{max-width:680px;margin:0 auto;padding:10px 22px 22px}
+.agenda-day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft)}
+.agenda-day:last-child{border-bottom:0}
+.agenda-date{text-align:center;padding-top:2px}
+.agenda-date b{display:grid;place-items:center;margin:0 auto;width:30px;height:30px;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink-2);border-radius:50%}
+.agenda-day.today .agenda-date b{background:var(--green);color:#fff}
+.agenda-date span{display:block;font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap}
+.agenda-list{min-width:0;display:flex;flex-direction:column;gap:6px}
+.agenda-item{display:flex;align-items:center;gap:10px;text-align:left;width:100%;border-radius:9px;padding:8px 12px;background:var(--surface-2);color:var(--ink)}
+.agenda-item:hover{background:var(--hover)}
+.agenda-item.done{opacity:.6}
+.agenda-item.done strong{text-decoration:line-through}
+.agenda-time{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;flex-shrink:0;min-width:96px}
+.agenda-dot{width:8px;height:8px;border-radius:50%;background:var(--event-border,var(--check));flex-shrink:0}
+.agenda-main{min-width:0;flex:1;display:flex;align-items:baseline;gap:8px}
+.agenda-main strong{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.agenda-cat{font-size:11px;color:var(--ink-4);flex-shrink:0;margin-left:auto;white-space:nowrap}

@@ -1,0 +1,209 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   ui-tokens.css —— 玻璃拟态的统一底座（南七日程 · 2.2）
+   ===========================================================================
+   这一层只做三件事，任何界面特定的样式都不写在这里：
+
+   ① 色彩与材质变量：把 style.css 里的浅色变量改写成「半透明玻璃」语义，
+      旧组件只要用 var(--surface)/var(--line) 就自动变成玻璃面，不必逐条改；
+   ② 字号阶梯：6 级、每一级只有一个数值，全应用不得出现 12px 以下的字，
+      同一信息层级的字号由变量决定，避免各文件各写一个 10/11/12/13px；
+   ③ 背景层：一层固定的极光渐变，是所有玻璃面「透出来」的东西。
+
+   为什么没有 backdrop-filter：本应用默认软件渲染（见 nanqi/webengine.py），
+   实时背景模糊会让每次重绘都做一次全屏采样，是 v0.6.0 卡顿的主因，全项目
+   已清零。玻璃感靠「半透明白 + 边缘高光 + 内阴影 + 极光底色」实现；真折射
+   只在「液态玻璃」主题下由 glass-material.js 用 WebGL 画在侧栏与弹窗上。
+
+   字号阶梯（同一层级只有一个值，改动只能在这里改）：
+     --fs-display 26  页面标题
+     --fs-title   20  弹窗/面板标题、日面板日期
+     --fs-section 16  分区标题、卡片主数字
+     --fs-body    15  正文、任务名、按钮、导航、输入
+     --fs-label   13  标签、chip、计数、次要按钮
+     --fs-meta    12  时间戳等最小一级（下限，不允许更小）
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* ── 字号与行高 ─────────────────────────────────────────────────────── */
+  --fs-display: 26px;
+  --fs-title: 20px;
+  --fs-section: 16px;
+  --fs-body: 15px;
+  --fs-label: 13px;
+  --fs-meta: 12px;
+  --lh-tight: 1.28;
+  --lh-body: 1.55;
+
+  /* ── 圆角与间距 ─────────────────────────────────────────────────────── */
+  --r-xl: 22px;
+  --r-lg: 16px;
+  --r-md: 12px;
+  --r-sm: 9px;
+  --r-pill: 999px;
+  --gap-1: 4px;
+  --gap-2: 8px;
+  --gap-3: 12px;
+  --gap-4: 16px;
+  --gap-5: 22px;
+
+  /* ── 运动系统（Apple 风格）────────────────────────────────────────────
+     时长刻意比常见的 120-150ms 慢一档：更充分的过渡配上贴手的曲线，反馈
+     显得「顺、跟手」而不是「迟」。规则：
+     · 只动 transform / opacity（软件渲染下最便宜的两层）；
+     · 背景色 / 边框色这类免重排的过渡不超过 --dur-fast；
+     · 进出场用 --ease-emphasized（快出缓收），悬停等常规反馈用 --ease-standard；
+     · 弹窗底板(::backdrop)不做淡入——全屏透明度动画在软件渲染下等于逐帧
+       全窗重绘，是 v0.6.0 卡顿的老路。 */
+  --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 320ms;
+  --dur-sheet: 350ms;
+
+  /* ── 玻璃材质 ───────────────────────────────────────────────────────── */
+  --glass-line: rgba(255, 255, 255, 0.72);        /* 上缘高光描边 */
+  --glass-edge: rgba(38, 54, 72, 0.10);           /* 外缘暗线，防止白色融进背景 */
+  --glass-sheen: linear-gradient(142deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.16) 34%, rgba(255, 255, 255, 0) 62%);
+  --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-1: 0 1px 2px rgba(21, 33, 48, 0.05), 0 10px 26px rgba(21, 33, 48, 0.07);
+  --shadow-2: 0 2px 6px rgba(21, 33, 48, 0.06), 0 20px 54px rgba(21, 33, 48, 0.16);
+  --shadow-3: 0 30px 90px rgba(21, 33, 48, 0.24);
+
+  /* ── 文字 ───────────────────────────────────────────────────────────── */
+  --ink: #1c2430;
+  --ink-2: #414c59;
+  --ink-3: #55606d;
+  --ink-4: #65707d;
+  --ink-5: #7d8895;
+  --muted: #55606d;
+
+  /* ── 品牌色与语义色 ─────────────────────────────────────────────────── */
+  --green: #2f6f59;
+  --green-ink: #235744;
+  --green-link: #23624c;
+  --soft: rgba(47, 111, 89, 0.12);
+  --check: #3d7d61;
+  --dot: #4b8b6e;
+  --work: #3f7f6b;
+  --study: #7a6aa6;
+  --life: #a3773c;
+  --warn: #9d5c39;
+  --warn-ink: #8a4f2f;
+  --warn-bg: rgba(157, 92, 57, 0.14);
+  --warn-line: rgba(157, 92, 57, 0.30);
+  --danger: #a4514a;
+  --danger-bg: rgba(164, 81, 74, 0.13);
+  --now: #bd7658;
+  --badge-bg: rgba(84, 89, 138, 0.14);
+  --badge-ink: #4c5382;
+
+  /* ── 表面（半透明，玻璃语义）───────────────────────────────────────── */
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-2: rgba(255, 255, 255, 0.40);
+  --chip: rgba(255, 255, 255, 0.52);
+  --hover: rgba(255, 255, 255, 0.74);
+  --hover-2: rgba(255, 255, 255, 0.42);
+  --line: rgba(38, 54, 72, 0.10);
+  --line-soft: rgba(38, 54, 72, 0.07);
+  --border-2: rgba(255, 255, 255, 0.66);
+  --border-3: rgba(38, 54, 72, 0.12);
+  --nav-active: rgba(47, 111, 89, 0.14);
+  --nav-active-ink: #235744;
+  --nav-count-bg: rgba(47, 111, 89, 0.24);
+  --sidebar-bg: rgba(255, 255, 255, 0.46);
+
+  color-scheme: light;
+}
+
+/* ── 背景层：极光渐变。所有玻璃面都从这一层「透」出来 ───────────────────── */
+/* 极光必须挂独立 fixed 层（body::before），不能直接写在 body 上：
+   内层列表/看板滚动破坏的 tile 与 body 背景同层时，每帧都要重执行 3 个
+   radial-gradient 的软件光栅（CDP trace: StartDrawToSwapStart ~190ms/帧）；
+   独立层的光栅结果被缓存，滚动帧降到 ~40ms（2026-12-05 活体 A/B）。
+   只在主窗口生效（提醒/便签窗没有 .shell），body 自身只留底色兜底。 */
+body {
+  background: var(--bg);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+body:has(.shell)::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 760px at 6% -6%, #d5ecdf 0%, rgba(213, 236, 223, 0) 58%),
+    radial-gradient(1080px 720px at 98% 0%, #e3ddf7 0%, rgba(227, 221, 247, 0) 56%),
+    radial-gradient(1020px 780px at 52% 112%, #fce9d6 0%, rgba(252, 233, 214, 0) 60%),
+    linear-gradient(168deg, #f3f6fa 0%, #e9eef6 52%, #eef1f5 100%);
+  background-attachment: fixed;
+}
+
+/* ── 深色玻璃 ───────────────────────────────────────────────────────────── */
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ink: #eef1f4;
+  --ink-2: #c2cad3;
+  --ink-3: #a7b0ba;
+  --ink-4: #909aa5;
+  --ink-5: #79838f;
+  --muted: #a3acb6;
+  --green: #4f9578;
+  --green-ink: #b2d4c2;
+  --green-link: #8cc4ab;
+  --soft: rgba(94, 178, 143, 0.16);
+  --check: #5fa985;
+  --dot: #5fa985;
+  --work: #569a83;
+  --study: #a99ad0;
+  --life: #d3a468;
+  --warn: #d69a72;
+  --warn-ink: #e0b28b;
+  --warn-bg: rgba(214, 154, 114, 0.16);
+  --warn-line: rgba(214, 154, 114, 0.34);
+  --danger: #e29b8e;
+  --danger-bg: rgba(226, 155, 142, 0.16);
+  --now: #dd9f76;
+  --badge-bg: rgba(140, 150, 220, 0.18);
+  --badge-ink: #b6bde8;
+  --surface: rgba(38, 46, 56, 0.62);
+  --surface-2: rgba(32, 39, 48, 0.46);
+  --chip: rgba(255, 255, 255, 0.08);
+  --hover: rgba(255, 255, 255, 0.10);
+  --hover-2: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.10);
+  --line-soft: rgba(255, 255, 255, 0.07);
+  --border-2: rgba(255, 255, 255, 0.14);
+  --border-3: rgba(255, 255, 255, 0.12);
+  --nav-active: rgba(120, 205, 170, 0.16);
+  --nav-active-ink: #b2d4c2;
+  --nav-count-bg: rgba(120, 205, 170, 0.24);
+  --sidebar-bg: rgba(28, 34, 42, 0.48);
+  --glass-line: rgba(255, 255, 255, 0.20);
+  --glass-edge: rgba(0, 0, 0, 0.34);
+  --glass-sheen: linear-gradient(142deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 36%, rgba(255, 255, 255, 0) 64%);
+  --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.22), 0 12px 30px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.28), 0 24px 60px rgba(0, 0, 0, 0.44);
+  --shadow-3: 0 32px 96px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme=dark] body:has(.shell)::before {
+  background:
+    radial-gradient(1200px 760px at 4% -8%, #1d3a33 0%, rgba(29, 58, 51, 0) 58%),
+    radial-gradient(1080px 720px at 98% -2%, #262443 0%, rgba(38, 36, 67, 0) 56%),
+    radial-gradient(1020px 780px at 54% 114%, #3a2a20 0%, rgba(58, 42, 32, 0) 58%),
+    linear-gradient(168deg, #14181e 0%, #11151a 56%, #151a20 100%);
+}
+
+/* ── 液态玻璃（data-theme=glass）：同一套玻璃，略提高透明度让折射可见 ───── */
+:root[data-theme=glass] {
+  --surface: rgba(255, 255, 255, 0.56);
+  --surface-2: rgba(255, 255, 255, 0.36);
+  --sidebar-bg: rgba(255, 255, 255, 0.42);
+}

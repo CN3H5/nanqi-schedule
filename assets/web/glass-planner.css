@@ -1,0 +1,1390 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   glass-planner.css —— 日历主区（.planner）与右侧日面板的玻璃拟态层
+   ===========================================================================
+   只改视觉：玻璃材质、圆角、阴影、字号、间距。布局骨架（.planner 的 flex 列、
+   #calendar[data-mode=four] 的 1fr 行、内容在 .calendar-content 内滚动）全部
+   留在 style.css，本文件不碰。
+
+   三条纪律：
+   ① 颜色只取 ui-tokens.css 的变量，不新增色值；深色/玻璃主题靠变量跟随，
+      少数需要在深色下换混色系数的规则写在文件末尾 :root[data-theme=dark]。
+   ② 字号只有 6 级（--fs-display/title/section/body/label/meta），本文件不出现
+      任何 px 字号，style.css 里的 10/11px 在这里一律被抬到 12px 以上。
+   ③ 不用 backdrop-filter / filter: blur（软件渲染下是卡顿主因）；玻璃感 =
+      半透明底 + 斜向高光 + 上缘亮线 + 外缘暗线 + 阴影。
+
+   玻璃四件套的写法（这套“配方”在下面反复出现）：
+     底色  background-color: var(--surface);
+     高光  background-image: var(--glass-sheen);
+     增稠  , var(--gp-layer-2)   —— 再叠一层 surface-2，把不透明度抬上去
+     上缘  box-shadow: var(--glass-inner) 里的 inset 0 1px 0
+     外线  border: 1px solid var(--glass-edge)
+     投影  var(--shadow-1) / var(--shadow-2)
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  /* 两层“增稠”叠片：都从 token 里取，主题切换时自动跟随，不引入新色值。 */
+  --gp-layer-2: linear-gradient(var(--surface-2), var(--surface-2));
+  --gp-layer-3: linear-gradient(var(--chip), var(--chip));
+}
+
+/* ── 主容器 ───────────────────────────────────────────────────────────────
+   两栏之间留 12px 缝，右栏两块玻璃卡之间的缝也是 12px（.day-panel 的 gap），
+   视觉上「画布 → 主卡 → 日卡 / 周进展卡」是同一套缝宽。 */
+.content-layout {
+  gap: var(--gap-3);
+}
+
+.planner {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), var(--gp-layer-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-xl);
+  box-shadow: var(--glass-inner), var(--shadow-1);
+}
+
+/* ── 工具条 ──────────────────────────────────────────────────────────────── */
+.calendar-toolbar {
+  padding: 13px 16px 8px;
+  gap: var(--gap-2);
+}
+
+.date-navigation h2 {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  color: var(--ink);
+  margin: 0 10px;
+}
+
+/* 次级按钮：一体化的玻璃药丸，不再用「白底 + 灰边」的实心块 */
+.small-button {
+  background-color: var(--chip);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  padding: 6px 13px;
+  min-height: 30px;
+}
+.small-button:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+}
+
+/* 分段控件：凹槽 + 滑动 thumb（v1.2 细节打磨）。选中块不再是按钮自己的底色，
+   而是容器里一块绝对定位的滑块，transform 过渡滑到当前段——移动的是一块，
+   不是六块各自渐变；按钮只负责文字变绿加粗。 */
+.segmented {
+  background-color: var(--chip);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-pill);
+  padding: 3px;
+  gap: 2px;
+  box-shadow: inset 0 1px 2px var(--glass-edge);
+  position: relative;
+}
+.segmented .seg-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  box-shadow: inset 0 1px 0 var(--glass-line), 0 1px 3px var(--glass-edge);
+  transition: transform var(--dur-base) var(--ease-standard), width var(--dur-base) var(--ease-standard);
+  pointer-events: none;
+}
+.segmented button {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  padding: 5px 13px;
+  min-height: 28px;
+  color: var(--ink-3);
+}
+.segmented button:hover {
+  color: var(--ink);
+  background: var(--hover-2);
+}
+.segmented button.active {
+  background: transparent;
+  color: var(--green-ink);
+  font-weight: 650;
+}
+
+/* ── 视图选项行（跳转日期 / 状态 tab / 显示已办 / 计数）──────────────────── */
+.view-options {
+  font-size: var(--fs-label);
+  color: var(--ink-3);
+  gap: var(--gap-3);
+  padding: 0 16px 8px;
+  min-height: 38px;
+}
+.filter-label {
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--soft);
+  color: var(--green-ink);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.filter-label svg {
+  width: 12px;
+  height: 12px;
+}
+.date-jump {
+  gap: var(--gap-2);
+}
+.date-jump input {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  background-color: var(--surface-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  padding: 4px 34px 4px 8px;
+  width: 126px;
+  min-height: 30px;
+}
+.calendar-completed {
+  font-size: var(--fs-label);
+  color: var(--ink-2);
+  gap: var(--gap-2);
+}
+.status-tabs {
+  gap: 2px;
+}
+.status-tabs button {
+  font-size: var(--fs-label);
+  padding: 5px 12px;
+  min-height: 30px;
+  border-radius: var(--r-pill);
+  color: var(--ink-3);
+}
+.status-tabs button.active {
+  background: var(--soft);
+  color: var(--green-ink);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.view-count {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+
+/* 搜索行：半透明输入槽，比纯装饰面实一档 */
+.search-row {
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-md);
+  box-shadow: inset 0 1px 2px var(--glass-edge);
+  margin: 0 16px 10px;
+  padding: 6px 10px;
+  color: var(--ink-3);
+}
+.search-row input {
+  font-size: var(--fs-body);
+  color: var(--ink);
+  padding: 4px 8px;
+}
+.search-row .text-button {
+  font-size: var(--fs-label);
+  color: var(--green-ink);
+}
+
+/* 内容区：滚动条之外的底色交给 .planner；四周边距由各视图自己给 */
+.calendar-content {
+  scrollbar-width: thin;
+}
+
+/* 「周 / 四象限 / 看板」三个视图必须自己在一屏内排布：它们的内部容器
+   （.week-scroll / .matrix-grid / .board-grid）都靠 flex:1 撑满，父级一旦是
+   auto 高度就会按内容长高——四象限的第二行会整行掉到视口外，周视图的时间轴
+   表头会跟着整块滚走。style.css 只给 [data-mode=four] 钉了高度，这里把剩下
+   三个同样钉死，滚动交给各自的内部容器（渲染器本来就写 .week-scroll.scrollTop）。 */
+#calendar[data-mode=week] .view-enter,
+#calendar[data-mode=matrix] .view-enter,
+#calendar[data-mode=board] .view-enter {
+  height: 100%;
+  min-height: 0;
+}
+#calendar[data-mode=board] {
+  overflow: hidden;
+}
+
+/* ── 四周视图 ─────────────────────────────────────────────────────────────
+   格子要读内容，所以底比装饰面更实：surface-2 再叠一层 chip，正文对比度
+   在半透明底上依然够；周末列用 line-soft 压一档冷暖差。 */
+.weekday-row {
+  background-color: var(--surface-2);
+  background-image: var(--gp-layer-3);
+  border-top: 1px solid var(--glass-line);
+  border-bottom: 1px solid var(--line);
+}
+.weekday-row span {
+  font-size: var(--fs-label);
+  font-weight: 550;
+  color: var(--ink-3);
+  padding: 11px 8px;
+}
+.weekday-row span:nth-last-child(-n + 2) {
+  color: var(--ink-4);
+}
+
+.month-grid .day-cell {
+  background-color: var(--surface-2);
+  background-image: var(--gp-layer-3);
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 3px 4px 4px;
+  transition: background-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.month-grid .day-cell:nth-child(7n),
+.month-grid .day-cell:nth-child(7n-1) {
+  background-image: var(--gp-layer-3), linear-gradient(var(--line-soft), var(--line-soft));
+}
+.month-grid .day-cell:nth-child(7n) {
+  border-right: 0;
+}
+.month-grid .day-cell:hover {
+  background-color: var(--hover);
+}
+.month-grid .day-cell.selected {
+  background-color: var(--soft);
+  background-image: none;
+  box-shadow: inset 0 0 0 1.5px var(--check), inset 0 1px 0 var(--glass-line);
+}
+.month-grid .day-cell.dragover,
+.hour-cell.dragover {
+  background-color: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--check);
+}
+
+.day-number {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  padding: 0 2px;
+  margin-bottom: 2px;
+  height: 22px;
+  align-items: center;
+}
+.day-number b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink-2);
+  height: 22px;
+  min-width: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.day-number b.today {
+  box-shadow: inset 0 1px 0 var(--glass-line), 0 2px 8px color-mix(in srgb, var(--green) 30%, transparent);
+}
+.day-add {
+  opacity: 0;
+  font-size: 18px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: var(--r-sm);
+  color: var(--green);
+}
+.day-add svg {
+  width: 14px;
+  height: 14px;
+}
+.day-cell:hover .day-add,
+.day-cell.selected .day-add,
+.day-add:focus-visible {
+  opacity: 1;
+}
+.day-add:hover {
+  background: var(--soft);
+}
+
+/* 事件块：品类色细描环 + 粉彩玻璃底 + 上缘高光 + 轻微上浮。
+   颜色一律来自内联的 --event-bg / --event-border / --event-ink（品类色），
+   本文件只负责「把粉彩底玻璃化」。深色主题的混色系数在文件末尾。 */
+.planner .event {
+  background-color: color-mix(in srgb, var(--event-bg, var(--soft)) 90%, transparent);
+  border-radius: var(--r-sm);
+  padding: 4px 8px 5px;
+  margin-bottom: 4px;
+  line-height: 1.35;
+  /* 描环色必须就地 mix：--event-border 是渲染器内联在事件块上的，写在 :root 的
+     自定义属性里取不到它，只会退化成品牌绿。 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-border, var(--check)) 26%, transparent),
+    inset 0 1px 0 var(--glass-line), 0 1px 3px var(--glass-edge);
+  transition: background-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.planner .event:hover {
+  background-color: color-mix(in srgb, var(--event-border, var(--check)) 9%, var(--event-bg, var(--soft)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-border, var(--check)) 44%, transparent),
+    inset 0 1px 0 var(--glass-line), 0 2px 7px var(--glass-edge);
+}
+.planner .event:focus-visible {
+  outline-offset: -2px;
+}
+.planner .event-title {
+  display: block;
+  font-size: var(--fs-label);
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-content {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.event-markers {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.event-markers svg {
+  width: 12px;
+  height: 12px;
+}
+.planner .event-time {
+  font-size: var(--fs-meta);
+  line-height: 1.25;
+  opacity: 0.88;
+  gap: 5px;
+  margin-bottom: 1px;
+}
+.planner .event.done {
+  opacity: 0.62;
+}
+.planner .event.dragging {
+  opacity: 0.5;
+  box-shadow: var(--shadow-2);
+}
+.event-important {
+  display: inline-flex;
+  vertical-align: -2px;
+  color: var(--warn-ink);
+  margin-left: auto;
+}
+.event-important svg {
+  width: 13px;
+  height: 13px;
+}
+
+.day-cell .empty-hint {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  padding: 10px 2px;
+  line-height: 1.6;
+}
+
+/* 四周格子里的事件块改成「一行纯标题」。
+   原因：格高被 1fr 钉死（116px@900 高），两行式事件块 42px 一格只装得下 2 条，
+   第 3 条和「还有 N 项」会被 overflow 裁掉；单行 19px 能装 3 条 + 兜底按钮。
+   时间在月格里只剩 32px 宽却要挤掉一半标题（只剩 3 个字），信息密度不划算——
+   时间仍完整地出现在右栏日清单、周视图与日程视图里，事件块的 title 属性
+   也带「标题 · 时间段」全文，悬停可看。标题因此拿到整块宽度、13px 不再被压碎。 */
+.day-cell .event {
+  display: flex;
+  align-items: center;
+  padding: 1px 7px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+}
+.day-cell .event-time {
+  display: none;
+}
+.day-cell .event-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+}
+.day-cell .event.done {
+  opacity: 0.55;
+}
+.more-button {
+  font-size: var(--fs-label);
+  font-weight: 550;
+  line-height: 1.2;
+  color: var(--green-ink);
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--soft);
+}
+.more-button:hover {
+  background: color-mix(in srgb, var(--check) 22%, transparent);
+}
+
+/* ── 周视图 ──────────────────────────────────────────────────────────────── */
+.week-header,
+.week-body {
+  grid-template-columns: var(--week-tracks);
+}
+.week-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background-color: var(--bg);
+  background-image: var(--gp-layer-3), linear-gradient(var(--surface-2), var(--surface-2));
+  border-top: 1px solid var(--glass-line);
+  border-bottom: 1px solid var(--line);
+}
+.week-header > span:first-child,
+.time-labels {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--surface-2), var(--surface-2));
+}
+.week-scroll:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: -2px;
+}
+.week-header button {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  padding: 9px 6px;
+  gap: 4px;
+}
+.week-header b {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--ink-2);
+  min-width: 30px;
+  height: 30px;
+}
+.week-header .today b {
+  box-shadow: inset 0 1px 0 var(--glass-line), 0 2px 8px color-mix(in srgb, var(--green) 30%, transparent);
+}
+.time-labels > div {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+.week-column {
+  isolation: isolate;
+  border-right: 1px solid var(--line-soft);
+  background-color: var(--surface-2);
+  background-image: var(--gp-layer-3);
+}
+.hour-cell {
+  border-top: 1px solid var(--line);
+}
+.hour-cell:hover {
+  background-color: var(--hover-2);
+}
+.planner .week-event {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding: 2px 4px;
+  min-height: 0;
+  margin: 0;
+  border-radius: var(--r-sm);
+}
+.planner .week-event .event-title {
+  font-size: var(--fs-body);
+  font-weight: 550;
+  line-height: 1.3;
+}
+.planner .week-event .event-time {
+  font-size: var(--fs-meta);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.planner .short-event .event-time {
+  display: none;
+}
+.now-line {
+  border-top: 1.5px solid var(--now);
+}
+.now-line:before {
+  width: 7px;
+  height: 7px;
+  top: -4px;
+}
+
+/* ── 日程视图（时间轴）──────────────────────────────────────────────────── */
+.agenda-view {
+  max-width: 720px;
+  padding: 8px 20px 22px;
+}
+.agenda-day {
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: var(--gap-4);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.agenda-date {
+  padding-top: 3px;
+}
+.agenda-date b {
+  width: 32px;
+  height: 32px;
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.agenda-day.today .agenda-date b {
+  box-shadow: inset 0 1px 0 var(--glass-line), 0 2px 8px color-mix(in srgb, var(--green) 30%, transparent);
+}
+.agenda-date span {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  margin-top: 5px;
+}
+.agenda-list {
+  gap: 6px;
+}
+.agenda-item {
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+  padding: 9px 13px;
+  gap: var(--gap-3);
+  color: var(--ink);
+}
+.agenda-item:hover {
+  background-color: var(--hover);
+}
+.agenda-time {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  min-width: 104px;
+}
+.agenda-dot {
+  width: 9px;
+  height: 9px;
+}
+.agenda-main strong {
+  font-size: var(--fs-body);
+  font-weight: 550;
+  line-height: 1.4;
+}
+.agenda-cat {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+
+/* ── 看板 / 四象限 / 清单：三个视图共用同一张玻璃卡 ───────────────────────
+   同一圆角、同一阴影档、同一描边，否则三个视图看起来像三个应用。 */
+.board-grid,
+.matrix-grid {
+  gap: var(--gap-3);
+  padding: 4px 20px 18px;
+}
+/* 四象限两行 1fr 已经把高度分完，底部留白会撑出 6px 的外层滚动条 */
+.matrix-grid {
+  padding-bottom: 4px;
+}
+/* .list-view 不在本组（v1.2.0 性能修复）：清单卡高度随内容走（可到上万 px），
+   滚动容器上的不透明/半透明底色（含 sheen 叠层）会让软件光栅每个滚动帧全量
+   重画——CDP 实测连续滚动 228ms/帧，去掉底色后 27ms/帧。light/dark 下它和
+   .planner 同为 var(--surface)，去掉视觉零差异（浮起感由 border+radius+shadow
+   承担，style.css:652）；只有玻璃主题的半透明底是视觉承载，单独作用域保留。 */
+.quadrant,
+.board-column {
+  /* 比 .planner 再叠一层 chip：主卡是 0.7 左右不透明度，这三张内容卡往上抬到
+     接近不透明，白底卡片才不会和主卡糊成一片（同时保证正文对比度）。 */
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), var(--gp-layer-2), var(--gp-layer-3), var(--gp-layer-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--glass-inner), 0 2px 10px var(--glass-edge), var(--shadow-1);
+}
+:root[data-theme=glass] .list-view {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), var(--gp-layer-2), var(--gp-layer-3), var(--gp-layer-3);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-inner), 0 2px 10px var(--glass-edge), var(--shadow-1);
+}
+.list-view {
+  padding: 6px 22px 18px;
+  margin-bottom: 20px;
+}
+
+/* 分组标题：16px，计数值用 13px 药丸 */
+.planner .list-group-title {
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--ink-2);
+  gap: var(--gap-2);
+  margin: 22px 0 6px;
+}
+.planner .list-group-title span {
+  font-size: var(--fs-label);
+  font-weight: 550;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--chip);
+  color: var(--ink-3);
+}
+.list-day-add {
+  font-size: var(--fs-label);
+  font-weight: 550;
+  padding: 6px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-edge);
+  background: var(--soft);
+  color: var(--green-ink);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.list-day-add:hover {
+  background: color-mix(in srgb, var(--check) 18%, transparent);
+}
+.list-day-add svg {
+  width: 15px;
+  height: 15px;
+}
+.overdue-group .list-group-title {
+  color: var(--warn);
+}
+.overdue-group .list-group-title span {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.group-description {
+  font-size: var(--fs-label);
+  color: var(--warn-ink);
+  margin: 0 0 6px;
+}
+
+.quadrant {
+  padding: 13px 16px 10px;
+}
+.quadrant h3 {
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--ink-2);
+  gap: var(--gap-2);
+  margin: 0 0 2px;
+}
+.quadrant h3 span {
+  font-size: var(--fs-label);
+  font-weight: 550;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--chip);
+  color: var(--ink-3);
+}
+.quadrant.q-iu {
+  border-color: var(--warn-line);
+  box-shadow: var(--glass-inner), 0 2px 12px color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.quadrant.q-iu h3 {
+  color: var(--warn-ink);
+}
+.quadrant.q-iu h3 span {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.quadrant-list {
+  margin-top: 8px;
+  padding-right: 2px;
+}
+.quadrant-list .task-row {
+  padding: 10px 0;
+}
+.quadrant-empty,
+.board-empty-note {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  padding: 12px 2px;
+  text-align: center;
+}
+.board-empty-note {
+  padding: 4px 2px 0;
+  text-align: left;
+}
+/* 空格子的引导按钮（矩阵/看板）：把「空」变成可点的新建入口，键盘可达。 */
+button.quadrant-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  cursor: pointer;
+  border-radius: var(--r-sm);
+  transition: color 120ms var(--ease-standard), opacity 120ms var(--ease-standard);
+}
+button.quadrant-empty svg {
+  width: 13px;
+  height: 13px;
+}
+button.quadrant-empty:hover {
+  color: var(--ink-2);
+}
+button.quadrant-empty:active {
+  opacity: 0.7;
+}
+
+.board-column {
+  padding: 13px 16px 10px;
+}
+.board-column .list-group-title {
+  font-size: var(--fs-section);
+  font-weight: 650;
+  color: var(--ink-2);
+  margin: 0 0 4px;
+}
+.board-column .list-group-title span {
+  font-size: var(--fs-label);
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--chip);
+  color: var(--ink-3);
+}
+.board-column.q-iu {
+  border-color: var(--warn-line);
+  box-shadow: var(--glass-inner), 0 2px 12px color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.board-column.q-iu h3 {
+  color: var(--warn-ink);
+}
+.board-column.q-iu h3 span {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.board-list {
+  margin-top: 6px;
+}
+.board-card {
+  border-radius: var(--r-md);
+}
+.board-card:hover {
+  background: var(--hover);
+}
+.board-card .task-row {
+  padding: 10px 0;
+}
+.board-column.dragover {
+  background-color: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--check);
+}
+
+/* ── 任务行（清单 / 四象限 / 看板 / 日面板共用）─────────────────────────────
+   三档字号：标题 15（body）、时间行 12（meta）、标签 13（label）。 */
+.task-row {
+  gap: 11px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+/* style.css 给任务行加了 -12px 的负边距（为了让悬停药丸贴到卡片边），但这几个
+   列表自己是 overflow 容器（.panel-list 是 overflow-x:hidden，.quadrant-list /
+   .board-list 是 overflow-y:auto），负边距部分连同勾选框左半边一起被裁掉——
+   基线截图里日面板的勾选框就只剩下右边一道弧。列表内部取消外扩，勾选框完整。 */
+.panel-list .task-row,
+.quadrant-list .task-row,
+.board-list .task-row,
+.board-card .task-row {
+  margin-inline: 0;
+  padding-inline: 0;
+  border-radius: var(--r-sm);
+}
+.task-row:hover {
+  background: var(--hover);
+}
+/* 按下反馈普及（v1.2）：非按钮的可点元素（任务名、日格）按下时给一层底色，
+   与按钮的全局 :active（translateY）同一套「按下即反馈」语言。 */
+.task-info:active {
+  background: var(--hover);
+}
+.day-cell:active {
+  background: var(--hover);
+}
+.task-check {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-width: 1.5px;
+  border-radius: 6px;
+  font-size: var(--fs-label);
+  line-height: 1;
+  background-color: var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.task-check:hover {
+  background: var(--soft);
+  border-color: var(--check);
+}
+.task-check.checked {
+  background: #609a70;
+  border-color: #609a70;
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.task-check svg {
+  width: 15.6px;
+  height: 15.6px;
+  stroke-width: 1.94;
+}
+.task-info strong {
+  font-size: var(--fs-body);
+  font-weight: 550;
+  line-height: 1.45;
+}
+.task-info p {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  margin-top: 4px;
+}
+.task-info .tag {
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  margin-top: 5px;
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.task-row.done strong {
+  text-decoration: line-through;
+  color: var(--ink-4);
+}
+/* ── 任务完成编排（v1.2 细节打磨，参照 Things 3）────────────────────────────
+   勾选按下 → 圆底填充（160ms）→ 打勾弹出（弹性缩放，随编排 JS 分段挂类）→
+   划线。划线走 text-decoration-color 过渡——伪元素画线只盖单行，多行标题
+   划不断；常态就挂着 line-through + 透明色（无视觉、无布局影响），编排只
+   过渡颜色，done 态命中实色。 */
+.task-info strong {
+  text-decoration: line-through;
+  text-decoration-color: transparent;
+  transition: text-decoration-color 150ms var(--ease-standard);
+}
+.task-row.strikethrough strong {
+  text-decoration-color: var(--ink-4);
+}
+.task-row.completing .task-check {
+  background: #609a70;
+  border-color: #609a70;
+  color: #fff;
+}
+.task-check.popping svg {
+  animation: nanqi-check-pop 240ms var(--ease-emphasized);
+}
+@keyframes nanqi-check-pop {
+  0% { transform: scale(0); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* 番茄联动徽章：进行中的会话（脉冲点）与今日累计番茄数。 */
+.pomo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0 6px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--badge-bg);
+  color: var(--badge-ink);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pomo-chip svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.pomo-chip.running {
+  background: var(--soft);
+  color: var(--green-ink);
+}
+.pomo-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+  animation: pomo-pulse 2s ease-in-out infinite;
+}
+@keyframes pomo-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pomo-pulse { animation: none; }
+}
+.due-date,
+.overdue-date {
+  font-size: var(--fs-meta);
+  line-height: 1.7;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+}
+.kind-badge {
+  font-size: var(--fs-label);
+  line-height: 1.5;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  vertical-align: 1px;
+}
+.tag-plain {
+  cursor: pointer;
+  border: 0;
+}
+
+/* 清单视图里的横排任务行：标题 15、时间 12、标签 13，一行对齐 */
+.list-view .task-row {
+  padding: 13px 0;
+}
+.list-view .task-info strong {
+  font-size: var(--fs-body);
+}
+.list-view .task-info p {
+  font-size: var(--fs-meta);
+}
+.list-view .task-info .tag {
+  font-size: var(--fs-label);
+}
+
+/* 日历清单：左侧留出勾选列，让计划与课程的项目符号、标题各自对齐。 */
+#calendar[data-mode=list] .list-day-group > .task-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 4px;
+  margin-inline-start: 0;
+}
+
+#calendar[data-mode=list] .list-day-group .task-info {
+  grid-column: 2;
+}
+
+#calendar[data-mode=list] .list-day-group .task-info strong {
+  position: relative;
+  padding-inline-start: 12px;
+  font-weight: 400;
+}
+
+#calendar[data-mode=list] .list-day-group .task-info strong::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(0.5lh - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+/* ── 空状态 ──────────────────────────────────────────────────────────────── */
+.empty-state {
+  padding: 72px 30px;
+}
+.empty-state h3 {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--ink-2);
+  margin: 14px 0;
+}
+.empty-state p {
+  font-size: var(--fs-body);
+  color: var(--ink-3);
+}
+.empty-panel {
+  color: var(--ink-3);
+  padding: 26px 2px;
+}
+.empty-panel p {
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+}
+.empty-panel small {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+}
+.empty-icon {
+  width: 46px;
+  height: 46px;
+  background: var(--soft);
+  color: var(--check);
+  margin-bottom: 12px;
+}
+
+/* ── 右栏：两块独立玻璃卡（日清单 / 周进展），中间 12px 缝 ───────────────── */
+.day-panel {
+  width: 284px;
+  gap: var(--gap-3);
+}
+.day-panel-inner,
+.week-focus {
+  background-color: var(--surface);
+  background-image: var(--glass-sheen), var(--gp-layer-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-lg);
+  box-shadow: var(--glass-inner), var(--shadow-1);
+}
+.day-panel-inner {
+  padding: 15px 15px 14px;
+}
+.panel-heading {
+  margin-bottom: 10px;
+  gap: 6px 10px;
+}
+.panel-eyebrow {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  letter-spacing: 0.02em;
+}
+.panel-title {
+  font-size: var(--fs-title);
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  margin: 2px 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+.panel-subtitle {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}
+.panel-heading > .day-nav {
+  align-self: center;
+}
+.day-nav {
+  gap: 1px;
+}
+/* 导航按钮收窄，好让「日期块 + 导航」在一行放下：放不下时 style.css 会让它
+   换行，白白吃掉日面板 38px 高度（一个任务行的高度）。 */
+.day-nav .icon-button {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 17px;
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+}
+.day-nav .icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+.day-nav .text-button {
+  font-size: var(--fs-label);
+  color: var(--green-ink);
+  padding: 3px 6px;
+}
+.panel-list {
+  margin: 22px 0 14px;
+}
+.panel-list .task-row {
+  padding: 10px 0;
+  border-bottom-color: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+/* renderer 的 row() 把数组下标当 withDate 传进了 .panel-list（第 2 条起会多印一次
+   「11月30日 · 」），日面板的日期在标题里已经有了，这里把重复的那截隐藏，
+   时间行才能在 236px 宽的窄栏里保持一行。 */
+.panel-list .task-info p .due-date {
+  display: none;
+}
+.panel-add,
+.habit-add {
+  width: 100%;
+  font-size: var(--fs-label);
+  font-weight: 550;
+  color: var(--ink-2);
+  padding: 9px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.panel-add:hover,
+.habit-add:hover {
+  background: var(--hover-2);
+  border-color: var(--border-2);
+  color: var(--ink);
+}
+
+/* 周进展卡 */
+.week-focus {
+  padding: 14px 16px 15px;
+}
+.week-focus h3 {
+  font-size: var(--fs-section);
+  font-weight: 600;
+  color: var(--ink-2);
+  gap: var(--gap-2);
+}
+.week-focus h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--check);
+}
+.week-focus p {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  margin-top: 8px;
+}
+.week-focus strong {
+  font-size: var(--fs-title);
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--green-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* % 号与标题同级降一档（renderer 用 .week-unit 标记，不再写内联字号） */
+.week-focus strong span {
+  font-size: var(--fs-label);
+  margin-left: 1px;
+}
+.week-total {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}
+.progress-track {
+  height: 7px;
+  margin-top: 10px;
+  border-radius: var(--r-pill);
+  background: var(--chip);
+  box-shadow: inset 0 1px 2px var(--glass-edge);
+  overflow: hidden;
+}
+.progress-track i {
+  border-radius: var(--r-pill);
+  background-image: linear-gradient(var(--glass-line), transparent);
+  background-color: var(--check);
+}
+
+/* ── 习惯打卡（「今天」视图里的分区）────────────────────────────────────── */
+.habit-row {
+  gap: var(--gap-3);
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.habit-check {
+  width: 24px;
+  height: 24px;
+  font-size: var(--fs-label);
+  line-height: 1;
+  background-color: var(--surface);
+  box-shadow: inset 0 1px 0 var(--glass-line);
+}
+.habit-check svg {
+  width: 14px;
+  height: 14px;
+}
+.habit-check:hover {
+  background: var(--soft);
+  border-color: var(--check);
+}
+.habit-check.checked {
+  background: var(--check);
+  border-color: var(--check);
+}
+.habit-name {
+  font-size: var(--fs-body);
+  font-weight: 550;
+  padding: 2px 4px;
+  border-radius: var(--r-sm);
+}
+.habit-meta {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  margin-top: 3px;
+}
+.habit-dots {
+  gap: 5px;
+}
+.habit-dot {
+  width: 9px;
+  height: 9px;
+  background: var(--chip);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+.habit-dot.done {
+  background: var(--check);
+  box-shadow: none;
+}
+.habit-dot.today {
+  box-shadow: 0 0 0 1.5px var(--dot);
+}
+.habit-weekdays {
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+
+/* ── 焦点环与动效 ─────────────────────────────────────────────────────────
+   键盘焦点沿用项目统一的 check 色环，但收进玻璃卡的圆角里；prefers-reduced-motion
+   时全部过渡归零（style.css 已有全局兜底，这里再对拖拽/悬停的 transform 兜一次）。 */
+.planner :focus-visible,
+.day-panel :focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 2px;
+}
+.event:active,
+.board-card:active {
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: reduce) {
+  .month-grid .day-cell,
+  .planner .event,
+  .task-row,
+  .agenda-item,
+  .list-day-add,
+  .small-button {
+    transition: none !important;
+  }
+  .planner .event:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-border, var(--check)) 26%, transparent),
+      inset 0 1px 0 var(--glass-line);
+  }
+}
+
+/* ── 深色主题特调 ─────────────────────────────────────────────────────────
+   深色下玻璃外缘用亮描边（--glass-edge 是黑色，在深底上看不见）；事件块的
+   粉彩底要换成「品类色混深表面」，否则浅粉彩会整块发白。 */
+:root[data-theme=dark] .planner,
+:root[data-theme=dark] .day-panel-inner,
+:root[data-theme=dark] .week-focus,
+:root[data-theme=dark] .list-view,
+:root[data-theme=dark] .quadrant,
+:root[data-theme=dark] .board-column {
+  border-color: var(--glass-line);
+  box-shadow: inset 0 1px 0 var(--glass-line), var(--shadow-1);
+}
+:root[data-theme=dark] .segmented,
+:root[data-theme=dark] .small-button,
+:root[data-theme=dark] .agenda-item,
+:root[data-theme=dark] .search-row,
+:root[data-theme=dark] .panel-add,
+:root[data-theme=dark] .habit-add {
+  border-color: var(--border-3);
+}
+:root[data-theme=dark] .planner .event {
+  background-color: color-mix(in srgb, var(--event-border, var(--check)) 18%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--event-border, var(--check)) 34%, transparent),
+    inset 0 1px 0 var(--glass-line), 0 1px 3px var(--glass-edge);
+}
+:root[data-theme=dark] .planner .event:hover {
+  background-color: color-mix(in srgb, var(--event-border, var(--check)) 26%, var(--surface));
+}
+:root[data-theme=dark] .weekday-row,
+:root[data-theme=dark] .month-grid .day-cell,
+:root[data-theme=dark] .week-column {
+  background-color: var(--surface-2);
+  background-image: var(--gp-layer-3);
+}
+:root[data-theme=dark] .month-grid .day-cell:nth-child(7n),
+:root[data-theme=dark] .month-grid .day-cell:nth-child(7n-1) {
+  background-image: var(--gp-layer-3), linear-gradient(var(--line-soft), var(--line-soft));
+}
+:root[data-theme=dark] .month-grid .day-cell.selected {
+  background-color: var(--soft);
+  background-image: none;
+}
+:root[data-theme=dark] .task-info .tag {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+
+/* ── 窄窗（最小窗口 1050×720）：只收紧内边距与药丸横向 padding，不动字号 ──
+   字号全应用统一是硬要求，窄窗下靠「少留白」换空间，不靠缩字。 */
+@media (max-width: 1350px) {
+  .day-panel {
+    width: 256px;
+  }
+  .planner {
+    border-radius: var(--r-lg);
+  }
+  .calendar-toolbar {
+    padding: 12px 12px 8px;
+  }
+  .segmented button {
+    padding: 5px 10px;
+  }
+  .view-options {
+    padding: 0 12px 8px;
+    gap: var(--gap-2);
+  }
+  .search-row {
+    margin: 0 12px 10px;
+  }
+  .day-panel-inner {
+    padding: 14px 13px 13px;
+  }
+  .board-grid,
+  .matrix-grid {
+    padding: 4px 14px 14px;
+  }
+  .list-view {
+    padding: 6px 16px 16px;
+  }
+  .agenda-view {
+    padding: 8px 16px 18px;
+  }
+}
+
+@media (max-width: 1150px) {
+  .day-panel {
+    width: 236px;
+  }
+  .calendar-toolbar {
+    padding: 10px 10px 7px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .date-navigation h2 {
+    font-size: var(--fs-body);
+    margin: 0 6px;
+  }
+  .segmented button {
+    padding: 5px 8px;
+  }
+  .panel-title {
+    font-size: var(--fs-title);
+  }
+  .agenda-view {
+    max-width: none;
+  }
+  .agenda-day {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: var(--gap-3);
+  }
+  .agenda-time {
+    min-width: 92px;
+  }
+}
+
+/* ── 矮窗口（最小 720 高）下的四周视图 ──────────────────────────────────────
+   4 行 1fr 时每格只剩约 104px：日期行 + 3 条单行事件 + 「还有 N 项」刚好差几像素，
+   兜底按钮会被格子裁掉。这里只收紧垂直节奏（不缩字号，12px 是下限）。 */
+@media (max-height: 800px) {
+  .day-number {
+    height: 20px;
+    margin-bottom: 1px;
+  }
+  .day-number b {
+    height: 20px;
+    min-width: 20px;
+  }
+  .day-add {
+    height: 20px;
+  }
+  .day-cell .event {
+    padding-block: 0;
+    margin-bottom: 1px;
+  }
+  .more-button {
+    padding-block: 0;
+  }
+}

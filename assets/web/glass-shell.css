@@ -1,0 +1,867 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   glass-shell.css —— 主窗口外壳层（侧栏 + 工作区顶栏 + 摘要卡 + toast）
+   ===========================================================================
+   只负责「框」：侧栏、品牌区、导航、分类/标签、迷你日历、页面标题与操作区、
+   摘要卡、全局 toast。内容区（日历/看板/日面板）与弹窗分别由
+   glass-planner.css / glass-dialogs.css 负责。
+
+   原则：
+   ① 颜色/圆角/阴影/字号全部取 ui-tokens.css 的变量，深色与液态玻璃主题自动跟随；
+   ② 字号沿用全局变量，侧栏导航与分类行使用紧凑比例；
+   ③ 不使用 backdrop-filter / filter，玻璃感靠「半透明底 + sheen 高光 +
+      1px 内高光 + 外缘细线 + 柔和投影」四件套叠加；
+   ④ 不改布局骨架：.shell 仍是 flex，.workspace 内部纵向分配、只有内容区滚动。
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* ═══ 侧栏外壳 ══════════════════════════════════════════════════════════════
+   侧栏是整窗的玻璃「侧壁」：半透明底透出极光背景，右缘 1px 高光当分界线。
+   挂上 .glass-gl 后，底色由 WebGL 折射画布接管，必须让位（style.css 的
+   :root[data-theme=glass] .sidebar.glass-gl 规则保持不动）。 */
+.sidebar {
+  width: 232px;
+  background: var(--sidebar-bg);
+  background-image: var(--glass-sheen);
+  border-right: 1px solid var(--glass-edge);
+  box-shadow: inset -1px 0 0 var(--glass-line);
+}
+
+/* 无 WebGL（或挂载失败）时的液态玻璃降级：同样四件套，只是透明度略高。
+   注意选择器要压过 style.css 里 :root[data-theme=glass] .sidebar 的底色，
+   但绝不能命中 .glass-gl —— 挂载后底色必须是 transparent。 */
+:root[data-theme=glass] .sidebar:not(.glass-gl) {
+  background-color: var(--sidebar-bg);
+  background-image: var(--glass-sheen);
+  border-right-color: var(--glass-edge);
+  box-shadow: inset -1px 0 0 var(--glass-line), var(--glass-inner);
+}
+
+.sidebar-inner {
+  --sidebar-row-gap: clamp(1.6px, calc(1.6px + (100vh - 820px) * 0.1), 32px);
+  --sidebar-entry-size: calc(var(--fs-body) * 1.2 * 0.92);
+  --sidebar-count-size: calc(var(--fs-label) * 0.92);
+  --sidebar-inline-padding: 14px;
+  --sidebar-scrollbar-size: 8px;
+  /* 滚动条使用右侧留白，展开分类时侧栏内容宽度固定。 */
+  scrollbar-gutter: stable;
+  padding-block: 16px 10px;
+  padding-inline: var(--sidebar-inline-padding) calc(var(--sidebar-inline-padding) - var(--sidebar-scrollbar-size));
+  gap: 0;
+}
+
+.sidebar-inner::-webkit-scrollbar {
+  width: var(--sidebar-scrollbar-size);
+}
+
+.sidebar-inner::-webkit-scrollbar-thumb {
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink-4) 55%, transparent);
+}
+
+.sidebar :focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 2px;
+}
+
+/* ── 品牌区 ─────────────────────────────────────────────────────────────── */
+.brand {
+  gap: 10px;
+  padding: 2px 8px 20px;
+  font-family: "STXingkai", "华文行楷", "KaiTi", "Microsoft YaHei UI", sans-serif;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: var(--lh-tight);
+  color: var(--ink);
+}
+
+.brand img {
+  width: auto;
+  height: 36px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+:root[data-theme=dark] .brand img {
+  filter: brightness(1.9) saturate(0.75);
+}
+
+/* ── 主导航 ─────────────────────────────────────────────────────────────── */
+.sidebar .new-button {
+  margin-bottom: clamp(20px, calc(20px + (100vh - 820px) * 0.125), 45px);
+  translate: 0 15%;
+  font-weight: 510;
+  -webkit-text-stroke-width: 0.17px;
+}
+
+.sidebar .new-button kbd {
+  font-weight: 600;
+  -webkit-text-stroke-width: 0;
+}
+
+.sidebar nav,
+#category-section,
+#categories {
+  display: flex;
+  flex-direction: column;
+  /* 矮窗口用最小行距，高窗口逐步增加行距。 */
+  row-gap: calc(var(--sidebar-row-gap) * 0.85);
+}
+
+.nav-item {
+  padding: 6px 11px;
+  margin: 1px 0;
+  gap: 10px;
+  border-radius: var(--r-sm);
+  font-size: calc(var(--fs-body) * 1.2);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink-2);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.sidebar nav > .nav-item,
+.nav-item.categories-title {
+  position: relative;
+  padding-block: 4.8px;
+}
+
+.sidebar nav > .nav-item {
+  margin: 0;
+  font-size: var(--sidebar-entry-size);
+}
+
+.nav-item svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+}
+
+button.nav-item:hover {
+  background: var(--hover-2);
+  color: var(--ink);
+}
+
+.nav-item:is(.active, .categories-title) {
+  background: var(--hover);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sidebar :is(nav > .nav-item.active, .categories-title)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 3px;
+  inset-block: 0;
+  margin-block: auto;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: var(--green-link);
+  pointer-events: none;
+}
+
+.nav-item:is(.active, .categories-title) svg {
+  color: inherit;
+}
+
+/* 计数徽章：全应用统一 label 级、胶囊形、等宽数字 */
+.count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  background: var(--hover);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+
+.nav-item.active .count {
+  background: var(--surface);
+  color: inherit;
+  box-shadow: none;
+}
+
+.sidebar nav .count {
+  font-size: var(--sidebar-count-size);
+}
+
+/* ── 分区标题与标签 ───────────────────────────────────────────────────── */
+.nav-label {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  color: var(--ink-3);
+  padding: 0 11px;
+  margin-bottom: 6px;
+}
+
+.categories-title {
+  margin-block: 12px var(--sidebar-row-gap);
+}
+
+.categories-title h2 {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  font: inherit;
+  font-size: var(--sidebar-entry-size);
+  white-space: nowrap;
+}
+
+.categories-title > span {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 1.6px;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
+.categories-title .text-button {
+  padding-inline: 3px;
+}
+
+.text-button {
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--green-link);
+  padding: 3px 5px;
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-fast) ease;
+}
+
+.text-button:hover {
+  background: var(--hover-2);
+}
+
+/* ── 分类列表 ───────────────────────────────────────────────────────────── */
+.category-button {
+  gap: 9px;
+  padding: 4px 11px;
+  border-radius: var(--r-sm);
+  font-size: var(--sidebar-entry-size);
+  line-height: 1.35;
+  color: var(--ink-2);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.category-button:hover {
+  background: var(--hover-2);
+}
+
+.category-button.active {
+  background: var(--hover);
+  color: var(--green-ink);
+  font-weight: 600;
+  box-shadow: var(--glass-inner);
+}
+
+.category-button .category-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-button span.category-total {
+  flex-shrink: 0;
+  font-size: var(--sidebar-count-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-4);
+}
+
+.category-dot {
+  width: 9px;
+  height: 9px;
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+
+#other-categories .category-dot {
+  --category: var(--ink-4);
+}
+
+.category-chevron {
+  color: var(--ink-3);
+}
+
+.category-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+
+.category-popover {
+  position: fixed;
+  inset: auto;
+  z-index: 2;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-sm);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+}
+
+:root[data-theme=dark] .category-popover {
+  background: #252a2d;
+}
+
+.category-popover .category-button {
+  min-height: 32px;
+}
+
+.category-popover .category-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.category-popover .category-button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── 常用标签 ───────────────────────────────────────────────────────────── */
+#sidebar-tags {
+  gap: 5px;
+  padding: 2px 11px 6px;
+}
+
+.tag-chip {
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.4;
+  box-shadow: var(--glass-inner);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.tag-chip:hover {
+  background: var(--hover);
+}
+
+.tag-chip.active {
+  background: var(--nav-active);
+  border-color: var(--green);
+  color: var(--nav-active-ink);
+}
+
+.tag-chip span {
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-4);
+}
+
+/* ── 迷你日历 ───────────────────────────────────────────────────────────── */
+.mini-calendar {
+  margin: 16px 0 4px;
+  padding: 8px 7px 6px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-inner);
+}
+
+.mini-head {
+  margin-bottom: 6px;
+  font-size: var(--fs-label);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.mini-head strong {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.mini-head .icon-button {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+}
+
+.mini-head .icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mini-week {
+  font-size: var(--fs-meta);
+  color: var(--ink-4);
+  margin-bottom: 4px;
+}
+
+.mini-week,
+#mini-days {
+  gap: 1px;
+}
+
+#mini-days button {
+  height: 22px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+#mini-days button:hover {
+  background: var(--hover);
+}
+
+#mini-days .outside {
+  color: var(--ink-5);
+}
+
+/* 选中日：与主日历 .day-cell.selected 同语言（浅色底 + 1px 描边），
+   这样浅色/深色主题下都保持足够对比，不必为「绿底白字」单独调色。 */
+#mini-days .selected {
+  background: var(--nav-active);
+  color: var(--nav-active-ink);
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+
+#mini-days .dot::after {
+  background: var(--dot);
+}
+
+#mini-days .selected.dot::after {
+  background: var(--nav-active-ink);
+}
+
+/* ── 侧栏底部（设置 + 版本）：margin-top:auto 兜住，必须完整可见 ────────── */
+.sidebar-bottom {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.sidebar-bottom .nav-item {
+  margin: 0;
+}
+
+.version {
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--ink-4);
+  padding: 6px 11px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ═══ 工作区外壳 ═════════════════════════════════════════════════════════════ */
+.workspace {
+  padding: 18px 22px 10px;
+}
+
+.page-header {
+  gap: 12.8px;
+  margin-bottom: 19.2px;
+  flex-wrap: wrap;
+}
+
+.page-header h1 {
+  font-size: var(--fs-display);
+  font-weight: 650;
+  line-height: 1.24;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+
+.header-actions {
+  gap: 4.8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.header-actions > button {
+  flex: 0 0 auto;
+}
+
+.header-actions > .icon-button {
+  width: 38px;
+  height: 38px;
+}
+
+.header-actions > [data-action=pomodoro]:has(.pomo-badge:not([hidden])) {
+  width: auto;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+/* 图标按钮：34px 玻璃方块，hover 才亮，避免顶栏变成一排色块 */
+.icon-button {
+  width: auto;
+  height: 36px;
+  max-width: 100%;
+  object-fit: contain;
+  color: var(--ink-2);
+  position: relative;
+  box-shadow: none;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.icon-button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: var(--glass-inner);
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 顶栏四个功能入口（桌面便签 / 浏览器 / 邮箱 / 一键添加）：label 级、38px 高，
+   玻璃胶囊。style.css 里 .widget-entry 带 !important，这里必须同权重覆盖。 */
+.header-actions .secondary {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px !important;
+  gap: 7px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--glass-line) !important;
+  margin-right: 0;
+  background-color: var(--surface) !important;
+  background-image: var(--glass-sheen);
+  color: var(--ink-2) !important;
+  font-size: var(--fs-label) !important;
+  font-weight: 500;
+  box-shadow: var(--glass-inner), var(--shadow-1);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.header-actions .secondary:hover {
+  background-color: var(--hover) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--glass-inner), var(--shadow-2);
+}
+
+.header-actions .secondary svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+/* ═══ 摘要卡：三块玻璃瓷砖，一屏高度不超过 84px ═══════════════════════════ */
+.summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.stat-card {
+  min-height: 70px;
+  padding: 13px 16px;
+  gap: 14px;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--glass-line);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-inner), var(--shadow-1);
+}
+
+.stat-card:hover {
+  border-color: var(--glass-edge);
+  background-color: var(--hover);
+}
+
+.stat-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+
+.stat-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.stat-copy {
+  display: grid;
+  gap: 2.4px;
+}
+
+/* 卡片标题（未来四周 / 已完成 / 待办预计用时）—— body 级 */
+.stat-copy > span:not(.stat-number) {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.4;
+  color: #000;
+}
+
+:root[data-theme=dark] .stat-copy > span:not(.stat-number) {
+  color: var(--ink);
+}
+
+/* 主数字 —— title 级、等宽数字，是全窗口的第二视觉焦点 */
+.stat-number {
+  font-size: var(--fs-title);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stat-number small {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  margin-left: 5px;
+  color: var(--ink-3);
+}
+
+.stat-number {
+  white-space: nowrap;
+}
+
+.stat-rate {
+  flex-shrink: 0;
+  color: var(--green-ink);
+  font-size: var(--fs-title);
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-rate-unit {
+  font-size: 0.65em;
+  margin-inline-start: 1px;
+}
+
+/* ═══ 全局 toast ═════════════════════════════════════════════════════════════ */
+#toast {
+  bottom: 24px;
+  padding: 11px 20px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--glass-line);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-shadow: var(--glass-inner), var(--shadow-3);
+  transition: opacity var(--dur-base) ease;
+}
+
+#toast.visible {
+  opacity: 1;
+}
+
+/* ═══ 窄屏紧凑化（最小窗口 1050×720）═══════════════════════════════════════
+   只压间距和尺寸，字号一律不降——1024 宽也不能出现 12px 以下的字。 */
+@media (max-width: 1350px) {
+  .sidebar {
+    width: 222px;
+  }
+
+  .sidebar-inner {
+    --sidebar-inline-padding: 12px;
+    padding-block: 14px 8px;
+  }
+
+  .brand {
+    padding-bottom: 16px;
+  }
+
+  .workspace {
+    padding: 16px 18px 8px;
+  }
+
+  .header-actions .secondary {
+    padding: 0 11px !important;
+  }
+
+  .categories-title .text-button {
+    padding-inline: 1px;
+  }
+}
+
+@media (max-width: 1150px) {
+  .sidebar {
+    width: 204px;
+  }
+
+  .sidebar-inner {
+    --sidebar-inline-padding: 10px;
+  }
+
+  .brand {
+    gap: 9px;
+    padding: 0 6px 24px;
+  }
+
+  .brand img {
+    height: 32px;
+  }
+
+  .nav-item {
+    padding: 7px 9px;
+    gap: 8px;
+  }
+
+  .nav-item svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .category-button {
+    padding: 4px 9px;
+    gap: 8px;
+  }
+
+  .nav-label {
+    padding: 0 9px;
+  }
+
+  #sidebar-tags {
+    padding: 2px 9px 4px;
+  }
+
+  .mini-calendar {
+    margin-bottom: 6px;
+    padding: 8px 6px 6px;
+  }
+
+  .mini-head .icon-button {
+    width: 22px;
+    height: 22px;
+  }
+
+  #mini-days button {
+    height: 22px;
+  }
+
+  .version {
+    padding: 6px 9px 0;
+  }
+
+  .workspace {
+    padding: 14px 14px 8px;
+  }
+
+  .page-header {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .header-actions {
+    gap: 2.4px;
+  }
+
+  .header-actions .secondary {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 9px !important;
+  }
+
+  .header-actions > .icon-button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .stat-card {
+    min-height: 56px;
+    padding: 8px 11px;
+    gap: 9px;
+    border-radius: var(--r-md);
+  }
+
+  .stat-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .stat-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+/* ═══ 矮窗口（最小窗口 1050×720）════════════════════════════════════════════
+   720 高时装不下「品牌 + 新建 + 4 导航 + 3 分类 + 标签 + 完整月历 + 设置/版本」
+   （实测需 ~850px）。这里让「常用标签」让位：主视图已有按状态/分类筛选，
+   标签 chip 是可选二次筛选；导航、分类、迷你月历和底部设置/版本必须完整可见。 */
+@media (max-height: 820px) {
+  .sidebar-inner {
+    --sidebar-inline-padding: 10px;
+    padding-block: 12px 8px;
+  }
+
+  .brand {
+    padding-bottom: 16px;
+  }
+
+  .brand img {
+    height: 32px;
+  }
+
+  .nav-item {
+    padding: 6px 9px;
+  }
+
+  .sidebar nav > .nav-item,
+  .nav-item.categories-title {
+    padding-block: 2.5px;
+  }
+
+  .categories-title {
+    margin-top: 9.6px;
+  }
+
+  .category-button {
+    padding: 1px 9px;
+  }
+
+  #tags-label,
+  #sidebar-tags {
+    display: none;
+  }
+
+  .mini-calendar {
+    margin-bottom: 4px;
+    padding: 6px 5px 4px;
+  }
+
+  .mini-head {
+    margin-bottom: 4px;
+  }
+
+  .mini-week {
+    margin-bottom: 2px;
+  }
+
+  .version {
+    padding-top: 4px;
+  }
+}
+
+/* ═══ 减少动态效果 ═══════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .category-button,
+  .tag-chip,
+  .text-button,
+  .icon-button,
+  .header-actions .secondary,
+  #mini-days button,
+  #toast {
+    transition: none !important;
+  }
+}

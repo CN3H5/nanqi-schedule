@@ -1,0 +1,292 @@
+/* glass-reminder.css —— 提醒弹窗（独立窗口，固定浅色玻璃）
+   ───────────────────────────────────────────────────────────────────────────
+   这一屏只做一件事：把 style.css 里旧的不透明底（#f8f9f8 窗口底、#edf4ef 名句底）
+   换成两张浮在极光上的玻璃卡——上面名句（主角），下面提醒列表（可滚），底部一个
+   玻璃按钮。padding 留出缝隙，让背景的极光从卡片边缘和半透明面里透出来。
+   颜色/圆角/阴影/字号全部取自 ui-tokens.css，本文件不写十六进制色值。
+   不使用 backdrop-filter（软件渲染下的性能红线，见 ui-tokens.css 头注释）。
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* ── 窗口画布：透明，让极光铺满窗口 ───────────────────────────────────── */
+body.reminder-window {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2);
+  padding: 14px 14px 12px;
+  /* style.css 的 `.reminder-window{background:#f8f9f8}` 是简写，会把 ui-tokens.css
+     那层极光渐变一起重置掉（class 选择器压过 body 选择器）。这里用同一套语义色
+     变量按 460×550 的小窗重铺一张更贴近的极光：左上青、右上紫、底部暖，底子由
+     白过渡到冷灰，玻璃卡才有东西可「透」。 */
+  background-color: transparent;
+  background-image:
+    radial-gradient(460px 380px at 0% 26%, var(--nav-count-bg) 0%, transparent 60%),
+    radial-gradient(460px 380px at 104% 12%, var(--badge-bg) 0%, transparent 58%),
+    radial-gradient(520px 420px at 50% 108%, var(--warn-bg) 0%, transparent 62%),
+    linear-gradient(176deg, var(--hover-2) 0%, var(--line) 100%);
+  color: var(--ink);
+}
+
+/* 提醒操作使用同一尺寸的线形图标。 */
+.reminder-window button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.reminder-window [data-icon] { display: contents; }
+
+.reminder-window .ui-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+/* ── 玻璃四件套：半透明底 + 斜向高光 + 上缘亮线 + 外缘暗线 + 投影 ───── */
+.reminder-window .reminder-quote,
+.reminder-window .reminder-list {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-lg);
+  background-color: var(--surface-2);
+  background-image: var(--glass-sheen);
+  box-shadow: inset 0 1px 0 var(--glass-line), var(--glass-inner), var(--shadow-1);
+}
+
+/* ── 名句卡（主角）────────────────────────────────────────────────────── */
+.reminder-window .reminder-quote {
+  flex-shrink: 0;
+  padding: 20px 20px 12px;
+}
+
+.reminder-window #quote-text {
+  margin: 0;
+  font-size: var(--fs-display);   /* 26px：这一屏唯一的最大字 */
+  line-height: 1.7;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--green-ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.reminder-window .reminder-quote-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--gap-3);
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.reminder-window #quote-source {
+  min-width: 0;
+  margin-right: auto;
+  font-style: normal;
+  font-size: var(--fs-label);
+  line-height: 1.45;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.reminder-window #quote-next {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-label);
+  color: var(--green-ink);
+  background-color: var(--chip);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-line), var(--glass-inner);
+}
+.reminder-window #quote-next:hover { background-color: var(--hover); }
+.reminder-window #quote-next:disabled { opacity: .5; }
+
+/* ── 提醒列表卡（唯一滚动区）────────────────────────────────────────── */
+.reminder-window .reminder-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 2px 16px;
+  background-color: var(--surface-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.reminder-window .reminder-list::-webkit-scrollbar { width: 8px; }
+.reminder-window .reminder-list::-webkit-scrollbar-track { background: transparent; }
+.reminder-window .reminder-list::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--r-pill);
+}
+
+/* 条目：靠留白和一条极淡的分隔线排队，不用重边框 */
+.reminder-window .reminder-row {
+  flex: 0 0 auto;
+  padding: 14px 2px 13px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.reminder-window .reminder-row:last-child { border-bottom: 0; }
+
+.reminder-window .reminder-row h3 {
+  margin: 0;
+  font-size: var(--fs-section);   /* 16px */
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* 标题可点（v1.2 联动）：点击定位到主窗口对应计划。 */
+.reminder-window .reminder-row h3[role="button"] {
+  cursor: pointer;
+  border-radius: var(--r-sm);
+  padding: 2px 5px;
+  margin: -2px -5px;
+  transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+}
+.reminder-window .reminder-row h3[role="button"]:hover {
+  background: var(--soft);
+  color: var(--green-ink);
+}
+
+.reminder-window .reminder-row p {
+  margin: 4px 0 0;
+  font-size: var(--fs-label);     /* 13px：时间行与出处同级 */
+  line-height: 1.5;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.reminder-window .reminder-row .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-2);
+  margin-top: 10px;
+}
+
+/* ── 按钮：统一圆角与高度，字号只留两级 ─────────────────────────────── */
+.reminder-window .small-button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-body);      /* 15px：本窗的操作按钮是主要内容 */
+  color: var(--ink-2);
+  background-color: var(--chip);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-line), var(--glass-inner);
+}
+.reminder-window .small-button:hover {
+  background-color: var(--hover);
+  color: var(--green-ink);
+}
+/* 「完成」是本窗最该被点的动作：淡绿玻璃底，和另外两个中性按钮分开 */
+.reminder-window .small-button[data-action="done"] {
+  background-color: var(--soft);
+  color: var(--green-ink);
+  font-weight: 600;
+}
+.reminder-window .small-button[data-action="done"]:hover {
+  background-color: var(--nav-active);
+}
+
+.reminder-window .text-button { border-radius: var(--r-sm); }
+.reminder-window .reminder-row .text-button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: var(--fs-label);     /* 13px：次要动作（知道了） */
+  color: var(--ink-3);
+}
+.reminder-window .reminder-row .text-button:hover {
+  background-color: var(--hover-2);
+  color: var(--ink);
+}
+
+.reminder-window .secondary {
+  height: 36px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-body);
+}
+
+/* ── 空状态 ────────────────────────────────────────────────────────── */
+.reminder-window .notice {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  margin: 0;
+  padding: 28px 16px;
+  background: transparent;
+  border-radius: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  text-align: center;
+}
+/* ── 底部按钮与错误条 ───────────────────────────────────────────────── */
+.reminder-window .reminder-footer {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reminder-window #open-main {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--green-ink);
+  background-color: var(--surface);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-line), var(--glass-inner), var(--shadow-1);
+}
+.reminder-window #open-main:hover { background-color: var(--hover); }
+
+.reminder-window #reminder-error {
+  flex-shrink: 0;
+  margin: 0 2px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background-color: var(--danger-bg);
+  font-size: var(--fs-label);
+  line-height: 1.45;
+  color: var(--danger);
+}
+
+/* ── 窄窗（系统允许把提醒窗拉窄）：只收紧留白，字号不缩 ─────────────── */
+@media (max-width: 460px) {
+  body.reminder-window { padding: 10px 10px 8px; }
+  .reminder-window .reminder-quote { padding: 16px 16px 10px; }
+  .reminder-window .reminder-list { padding: 2px 12px; }
+  .reminder-window .reminder-row .actions { gap: var(--gap-2); }
+}
+
+/* ── 无障碍：键盘焦点环与减少动态 ───────────────────────────────────── */
+.reminder-window button:focus-visible {
+  outline: 2px solid var(--check);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reminder-window * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
