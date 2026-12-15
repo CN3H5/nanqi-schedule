@@ -28,16 +28,15 @@ def due_tasks(tasks: list[dict], now: int | None = None) -> list[dict]:
     """
     moment = now_ms() if now is None else now
 
-    def is_due(task: dict) -> bool:
-        if task.get("done") or not is_finite_number(task.get("reminder")):
-            return False
-        if int(task["reminder"]) < 0:
-            return False
-        snooze = task.get("snoozeUntil")
-        if snooze:  # JS 真值判断：0 视为「没有稍后提醒」
-            return snooze <= moment
-        if task.get("notifiedAt"):  # 同上
-            return False
-        return at(task) - int(task["reminder"]) * 60000 <= moment
+    return sorted((task for task in tasks if (due := reminder_at(task)) is not None and due <= moment), key=at)
 
-    return sorted((task for task in tasks if is_due(task)), key=at)
+
+def reminder_at(task: dict) -> int | None:
+    """普通提醒的触发时刻，供到期查询与后台定时器共用。"""
+    if task.get("done") or not is_finite_number(task.get("reminder")) or int(task["reminder"]) < 0:
+        return None
+    if task.get("snoozeUntil"):
+        return task["snoozeUntil"]
+    if task.get("notifiedAt"):
+        return None
+    return at(task) - int(task["reminder"]) * 60000

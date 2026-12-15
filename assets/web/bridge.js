@@ -193,6 +193,7 @@
     var chrome = document.querySelector('.widget-chrome');
     if (chrome && !chrome.dataset.bound) {
       chrome.dataset.bound = '1';
+      var previousRegions = '';
       var report = function () {
         var drag = [];
         var noDrag = [];
@@ -207,16 +208,30 @@
             noDrag.push([rect.left, rect.top, rect.width, rect.height]);
           }
         });
-        api.setDragRegions({ drag: drag, noDrag: noDrag }).catch(function () { /* 忽略 */ });
+        var regions = { drag: drag, noDrag: noDrag };
+        var signature = JSON.stringify(regions);
+        if (signature === previousRegions) return;
+        previousRegions = signature;
+        api.setDragRegions(regions).catch(function () {
+          if (previousRegions === signature) previousRegions = '';
+        });
       };
-      report();
       var timer;
-      window.addEventListener('resize', function () {
+      function schedule() {
         clearTimeout(timer);
         timer = setTimeout(report, 60);
+      }
+      report();
+      window.addEventListener('resize', schedule);
+      window.addEventListener('pageshow', schedule);
+      // 标题栏与按钮的几何变化才需要通知原生拖动区域。
+      var observer = new ResizeObserver(schedule);
+      observer.observe(chrome);
+      chrome.querySelectorAll('button,input,select,.chrome-actions').forEach(function (node) {
+        observer.observe(node);
       });
-      // 便签内容重绘会改变标题栏位置时也刷新一次。
-      setInterval(report, 2000);
+      new MutationObserver(schedule).observe(chrome, { childList: true, subtree: true });
+
     }
   }
 

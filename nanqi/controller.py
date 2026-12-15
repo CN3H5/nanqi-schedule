@@ -187,7 +187,7 @@ class AppController(QObject, ImportFlowMixin, WindowLayerMixin, DataOpsMixin, Au
         """主窗口显示之后才需要做的事（延后一轮事件循环执行）。"""
         self._build_tray()
         self._start_timers()
-        # 一课/二课后台自动更新：启动 90 秒后跑第一轮，之后每 6 小时一轮。
+        # 一课/二课后台自动更新：启动 90 秒后跑第一轮，之后按设置的间隔同步。
         # 放在 _finish_startup 尾段，避开启动瞬间的 WebEngine 初始化高峰。
         try:
             self.start_background_course_updates()
@@ -261,6 +261,7 @@ class AppController(QObject, ImportFlowMixin, WindowLayerMixin, DataOpsMixin, Au
 
     def _on_state_changed(self, payload: str) -> None:
         """Store 的快照直接转给所有页面（同一份 Bridge 被注册进每个页面的通道）。"""
+        self.refresh_course_sync_interval()
         self.bridge.emit_state(payload)
 
     # =================================================================== 邮件
@@ -293,12 +294,13 @@ class AppController(QObject, ImportFlowMixin, WindowLayerMixin, DataOpsMixin, Au
             self._maybe_send_digest()
             entries = self.reminders.collect(weather=self._today_weather())
             for entry in entries:
-                self._notify(entry["title"], entry["body"], task_id=entry["task"]["id"])
+                self._notify(entry["title"], entry["body"], task_id=(entry.get("homeworkIds") or [entry["task"]["id"]])[0])
             if entries:
                 self.show_reminder()
                 if self.mail is not None:
-                    tasks = {e["task"]["id"]: e["task"] for e in entries if e["stage"] not in ("nap", "early", "change")}
-                    self.mail.on_reminders(list(tasks.values()), self.store.encouragement())
+                    tasks = {e["task"]["id"]: e["task"] for e in entries if e["stage"] not in ("nap", "early", "change", "assign", "submit")}
+                    if tasks:
+                        self.mail.on_reminders(list(tasks.values()), self.store.encouragement())
         except Exception as error:
             self.bridge.emit_error("提醒失败：" + str(error))
 
@@ -371,6 +373,10 @@ class AppController(QObject, ImportFlowMixin, WindowLayerMixin, DataOpsMixin, Au
         """点击系统通知：提醒类通知定位到对应计划并打开编辑器，其余打开主窗口。"""
         task_id = self._notify_task_id
         if task_id and any(t.get("id") == task_id for t in self.store.state["tasks"]):
+            if any(h.get("homeworkStage") == "assign" and h["taskId"] == task_id and not h.get("dismissed")
+                   for h in self.store.state["history"]):
+                self.new_homework(task_id)
+                return
             self.edit_task(task_id)
             return
         self.show_main()
@@ -390,6 +396,11 @@ class AppController(QObject, ImportFlowMixin, WindowLayerMixin, DataOpsMixin, Au
     def show_main(self) -> None:
         if self.main_window is not None:
             self.main_window.show_main()
+
+    def new_homework(self, task_id):
+        self.show_main()
+        self.main_signals.newTask.emit("homework:" + task_id)
+        self.close_reminder()
 
     def request_new_task(self) -> None:
         self.show_main()

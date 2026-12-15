@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0" || goto :fail
 
-set "RELEASE_VERSION=1.4.2"
+set "RELEASE_VERSION=1.4.3"
 if exist "%~dp0.venv\Scripts\python.exe" (
   set "PY=%~dp0.venv\Scripts\python.exe"
 ) else (

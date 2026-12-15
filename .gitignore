@@ -2,7 +2,6 @@
 __pycache__/
 *.py[cod]
 build/
-dist/
 *.spec
 .venv/
 .cache/
@@ -16,3 +15,9 @@ release_backups/
 doctor-report.txt
 /HANDOVER.md
 /tests/.work-cdp/
+打包.bat
+调试运行.bat
+一键发版.bat
+一键运行.bat
+/dist/
+/output/

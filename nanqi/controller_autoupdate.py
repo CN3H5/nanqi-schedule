@@ -1,6 +1,6 @@
 r"""controller_autoupdate.py —— 一课 / 二课 / 考试的后台自动更新。
 
-启动后约 90 秒、之后每 6 小时，在一个**专用隐藏浏览器窗口**里把教务 / 团学的
+启动后约 90 秒、之后按设置的间隔，在一个**专用隐藏浏览器窗口**里把教务 / 团学的
 页面重新抓一遍、沿用 ImportService 的导入语义合并入库；真的新增了日程才用
 托盘气泡知会一声。
 
@@ -42,13 +42,14 @@ from .controller_import import (
     ERCOURSE_URL,
     SCHEDULE_URL,
 )
+from .core.state import DEFAULT_SYNC_MINUTES
 from .paths import icon_path
 from .ustc_auth import is_login_url
 
 __all__ = ["AutoUpdateMixin"]
 
 BG_UPDATE_FIRST_DELAY_MS = 90_000
-BG_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
+BG_UPDATE_INTERVAL_MS = DEFAULT_SYNC_MINUTES * 60_000
 BG_PAGE_LOAD_TIMEOUT_MS = 25_000
 BG_CLICK_SETTLE_MS = 3_500
 BG_MENU_TIMEOUT_MS = 15_000
@@ -101,15 +102,25 @@ class AutoUpdateMixin:
     # ================================================================= 入口
 
     def start_background_course_updates(self) -> None:
-        """启动后自动刷新一课/二课/考试：先跑一次，之后每 6 小时一次。"""
+        """启动后自动刷新一课/二课/考试：先跑一次，之后按设置的间隔同步。"""
         if getattr(self, "_auto_update_timer", None) is not None:
             return
         timer = QTimer(self)
-        timer.setInterval(BG_UPDATE_INTERVAL_MS)
+        timer.setInterval(self._course_sync_interval_ms())
         timer.timeout.connect(self._run_background_update)
         timer.start()
         self._auto_update_timer = timer
         QTimer.singleShot(BG_UPDATE_FIRST_DELAY_MS, self._run_background_update)
+
+    def _course_sync_interval_ms(self) -> int:
+        return self.store.state["settings"].get("courseSyncMinutes", DEFAULT_SYNC_MINUTES) * 60_000
+
+    def refresh_course_sync_interval(self) -> None:
+        timer = getattr(self, "_auto_update_timer", None)
+        if timer is not None:
+            interval = self._course_sync_interval_ms()
+            if timer.interval() != interval:
+                timer.setInterval(interval)
 
     def _run_background_update(self) -> None:
         """后台更新入口：空闲才开跑；跑完在 _bg_finish 里复位。"""

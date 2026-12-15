@@ -1,12 +1,16 @@
-# 南七日程 v1.4.2
+# 南七日程 v1.4.3
 
 Windows 桌面日历、待办、习惯打卡、番茄专注、桌面便签、桌面时钟、提醒、内置浏览器和基础邮件客户端。界面提供浅色 / 深色 / 液态玻璃三种主题。技术栈为 Python + PySide6/QtWebEngine，日程保存在本机 JSON 文件。
 
-v1.4.0 是首个正式 1.x 版本；v1.4.1 修复视图切换的动画时序与周视图溢出；v1.4.2 改造本地 AI（解析精度、流式输出、多轮追问、快捷动作），打通与其它日程应用的互通（ICS 双向、滴答清单 CSV、粘贴批量导入），重复计划新增每月/每年档位，并把改动渲染压到单行级。详细改动与验证结果见 [发布说明](RELEASE_NOTES.md)。
+v1.4.3 支持调整课程同步间隔、下课后添加作业待办，以及每周首次上课前提醒交作业。详见[发布说明](RELEASE_NOTES.md)。
+
+## 本地运行
+
+安装 Python 3.12 和 `requirements.txt` 中的依赖后，运行 `python main.py`。项目内已有 `.venv` 时，可双击 `一键运行.bat`。
 
 ## 下载
 
-在 [GitHub Releases](https://github.com/CN3H5/nanqi-schedule/releases/tag/v1.4.2) 下载 v1.4.2。
+在 [GitHub Releases](https://github.com/CN3H5/nanqi-schedule/releases/tag/v1.4.3) 下载 v1.4.3。
 
 - 文件夹版为 `nanqi_schedule-v1.4.2-windows-x64.zip`。完整解压后运行 `nanqi_schedule\nanqi_schedule.exe`。
 - 单文件版为 `nanqi_schedule.exe`。首次启动需要解压运行库。
@@ -15,6 +19,7 @@ v1.4.0 是首个正式 1.x 版本；v1.4.1 修复视图切换的动画时序与�
 
 ## 版本更新历史
 
+> v1.4.3（2026-12-15）
 > v1.4.2（2026-12-07）
 > v1.4.1（2026-12-07，安装包待发布）
 > v1.4（2026-12-06，首个正式 1.x 版本）

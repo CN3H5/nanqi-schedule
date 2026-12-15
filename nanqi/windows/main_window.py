@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QMainWindow, QWidget
 
 from ..window_branding import apply_branding, apply_main_window_caption
 from .webview import WebPageView
@@ -32,6 +32,30 @@ DEFAULT_SIZE = (1450, 950)
 MINIMUM_SIZE = (1050, 720)
 
 
+class _WebViewport(QWidget):
+    """合并连续拖动事件，避免 WebEngine 为中间尺寸反复分配渲染缓冲区。"""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(32)
+        self._timer.timeout.connect(self._sync_geometry)
+
+    def _sync_geometry(self):
+        self.view.setGeometry(self.rect())
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        # 首次显示、最大化和还原直接更新。连续拖动时只保留最新尺寸。
+        delta = event.size() - event.oldSize()
+        if not event.oldSize().isValid() or max(abs(delta.width()), abs(delta.height())) >= 96:
+            self._timer.stop()
+            self._sync_geometry()
+        elif not self._timer.isActive():
+            self._timer.start()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, bridge, main_signals, web_dir: Path, packaged: bool | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -40,12 +64,19 @@ class MainWindow(QMainWindow):
         self.resize(*DEFAULT_SIZE)
         self.setMinimumSize(*MINIMUM_SIZE)
 
+        viewport = _WebViewport(self)
         self.view = WebPageView(
             str(web_dir / "index.html"),
             {"bridge": bridge, "main": main_signals},
-            parent=self,
+            parent=viewport,
         )
-        self.setCentralWidget(self.view)
+        viewport.view = self.view
+        palette = viewport.palette()
+        palette.setColor(viewport.backgroundRole(), self.view.page().backgroundColor())
+        viewport.setPalette(palette)
+        viewport.setAutoFillBackground(True)
+        viewport.setFocusProxy(self.view)
+        self.setCentralWidget(viewport)
         apply_branding(self, packaged)
         apply_main_window_caption(self)
 

@@ -209,6 +209,17 @@
    auto 高度就会按内容长高——四象限的第二行会整行掉到视口外，周视图的时间轴
    表头会跟着整块滚走。style.css 只给 [data-mode=four] 钉了高度，这里把剩下
    三个同样钉死，滚动交给各自的内部容器（渲染器本来就写 .week-scroll.scrollTop）。 */
+/* 软件渲染不创建 .view-enter。让日历本身提供相同的有界 flex 容器，
+   否则几百张卡会把整列背景撑到数万像素，还会让滚动条落在错误的层级。 */
+html.software #calendar:is([data-mode=four], [data-mode=week], [data-mode=matrix], [data-mode=board]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.board-grid {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 #calendar[data-mode=week] .view-enter,
 #calendar[data-mode=matrix] .view-enter,
 #calendar[data-mode=board] .view-enter {
@@ -1387,4 +1398,21 @@ button.quadrant-empty:active {
   .more-button {
     padding-block: 0;
   }
+}
+
+/* 软件渲染下只布局接近视口的行。首次可见后由浏览器记住实际内容高度。 */
+html.software :is(.list-view, .panel-list, .quadrant-list) .task-row,
+html.software .board-list .board-card,
+html.software .agenda-list .agenda-item {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 24px;
+}
+html.software :is(.panel-list, .quadrant-list) .task-row {
+  contain-intrinsic-height: auto 70px;
+}
+html.software .board-list .board-card {
+  contain-intrinsic-height: auto 92px;
+}
+html.software :is(.task-row, .board-card, .agenda-item):is(:focus-within, :active, .dragging, .locate-flash) {
+  content-visibility: visible;
 }

@@ -26,6 +26,11 @@ class ReminderHandlers(HandlerMixin):
     """提醒动作。"""
 
     def _handle_reminder_action(self, task_id, action) -> dict:
+        if action == "homework":
+            if not any(t["id"] == task_id and t["category"] in ("course", "er-course") for t in self.store.state["tasks"]):
+                raise ValueError("课程已删除")
+            return self._host_call("new_homework", task_id)
+
         def mutate(next_state: dict) -> None:
             task = next((item for item in next_state["tasks"] if item.get("id") == task_id), None)
             if task is None:

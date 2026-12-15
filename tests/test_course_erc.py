@@ -383,6 +383,18 @@ def bridge(tmp_path, monkeypatch):
     return Bridge(store, type("Host", (), {})())
 
 
+def test_course_sync_settings_roundtrip(bridge, tmp_path):
+    for minutes in (180, 360, 95):
+        state = bridge._handle_settings({"courseSyncMinutes": minutes})["value"]
+        assert state["settings"]["courseSyncMinutes"] == minutes
+        restored = Store(data_dir=str(tmp_path / "data"), packaged=False)
+        assert restored.state["settings"]["courseSyncMinutes"] == minutes
+    for invalid in (True, None, "60", 0, -1, 0.5, 35792):
+        with pytest.raises(ValueError):
+            bridge._handle_settings({"courseSyncMinutes": invalid})
+    assert bridge.store.state["settings"]["courseSyncMinutes"] == 95
+
+
 def test_weather_settings_roundtrip_through_bridge(bridge):
     state = bridge._handle_settings({"weather": {"enabled": True, "latitude": 39.9, "longitude": 116.4}})["value"]
     weather = state["settings"]["weather"]

@@ -6,6 +6,7 @@
   3. 稳定性：控制台错误、长任务（>50ms）、弹窗反复开合后的内存回落。
 
 用法（在项目根目录）：
+  py -X utf8 tests/ui_perf_probe.py layout     # 长清单、窗口边界、视图切换、搜索恢复
   py -X utf8 tests/ui_perf_probe.py interact   # 只跑交互时延（约 60-80 秒）
   py -X utf8 tests/ui_perf_probe.py idle       # 只跑空闲契约（约 2 分 10 秒，覆盖 90 秒后台更新前后）
   py -X utf8 tests/ui_perf_probe.py all        # 先交互后空闲
@@ -194,6 +195,8 @@ if MODE != "seed-only":
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
     t_launch = time.monotonic()
+    if MODE == "layout":
+        AppController.start_background_course_updates = lambda self: None
     controller = AppController(app, start_hidden=True)
     # 探针必须在一扇「没被遮挡」的窗口里量：Chromium 会把被遮挡页面的 rAF
     # 节流到 ~1fps，而合成 click() 不算可信输入、不触发紧急产帧——不置顶的话
@@ -309,7 +312,11 @@ if MODE != "seed-only":
         print("[probe] 警告：多次尝试后窗口仍未获得稳定前台帧率，测量可能被节流污染",
               flush=True)
 
-    focus_window()
+    if MODE == "layout":
+        main_win.resize(1260, 820)
+        view.page().setVisible(True)
+    else:
+        focus_window()
     pump(1.0)
     print(f"[store] seed_dir={data_dir}", flush=True)
     print(f"[store] data_file={controller.store.data_file} exists={controller.store.data_file.exists()}", flush=True)
@@ -365,6 +372,57 @@ if MODE != "seed-only":
                 f"p95={p95}ms max={max(good)}ms" + (f" 超时={bad}" if bad else ""))
 
     failure = 0
+
+    if MODE == "layout":
+        # 每次先等待完整内容，再检查可滚动区域和数据一致性。
+        result = js_async(view, """(async()=>{
+          const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+          const settle=async()=>{do{await frame();}while(renderPending||fillRAF||shellPhase);await frame();};
+          const verify=(condition,msg)=>{if(!condition)throw new Error(msg);};
+          const cal=document.getElementById('calendar'), timings={};
+          async function change(name){
+            const start=performance.now();
+            document.querySelector('.segmented [data-mode="'+name+'"]').click();
+            await settle();
+            timings[name]=Math.round(performance.now()-start);
+            verify(cal.dataset.mode===name,'mode '+name);
+          }
+          await settle();
+          await change('week');
+          const week=cal.querySelector('.week-scroll');
+          verify(week.clientHeight<=cal.clientHeight&&week.scrollHeight>week.clientHeight,'week scroll');
+          verify(week.scrollWidth<=week.clientWidth+1,'week overflow');
+          await change('matrix');
+          verify([...cal.querySelectorAll('.quadrant')].every(q=>q.clientHeight<=cal.clientHeight/2),'matrix overflow');
+          await change('board');
+          verify(cal.querySelectorAll('.board-column').length===3,'board columns');
+          for(const col of cal.querySelectorAll('.board-column')){
+            verify(col.clientHeight<=cal.clientHeight,'board overflow');
+            verify(+col.querySelector('h3 span').textContent===col.querySelectorAll('.board-card').length,'missing card');
+          }
+          await change('list');
+          const list=cal.querySelector('.list-view'), count=list.querySelectorAll('.task-row').length;
+          const input=document.querySelector('#search');
+          cal.scrollTop=380; await settle();
+          const before=cal.scrollTop;
+          input.value='perf-t';input.dispatchEvent(new Event('input'));
+          await new Promise(r=>setTimeout(r,220));await settle();
+          verify(cal.querySelectorAll('.task-row').length<count,'search did not filter');
+          document.querySelector('#clear-search').click();await settle();
+          verify(cal.querySelectorAll('.task-row').length===count,'lost rows');
+          if(window.nanqiRenderMode==='software'&&count<=1500){
+            verify(cal.querySelector('.list-view')===list,'list replaced');
+            verify(Math.abs(cal.scrollTop-before)<3,'scroll lost');
+          }
+          for(const name of ['board','list','week','board','four']){
+            document.querySelector('.segmented [data-mode="'+name+'"]').click();await frame();
+          }
+          await settle();
+          verify(cal.querySelectorAll('.day-cell').length===28&&!cal.querySelector('.board-card'),'stale fill');
+          verify(!__probe.errors.length,'page errors');
+          return {timings,count};
+        })()""", timeout=90)
+        print("[layout]", result, flush=True)
 
     # ── 诊断相位（debug）────────────────────────────────────────────────────
     if MODE == "debug":

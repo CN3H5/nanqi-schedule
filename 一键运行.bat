@@ -1,5 +1,5 @@
 @echo off
-rem 一键运行.bat —— 南七日程日常启动入口（v1.4.2）。
+rem 一键运行.bat —— 南七日程日常启动入口（v1.4.3）。
 rem 【源码优先，自 v0.4.0 起】直接运行 main.py（= 最新代码），改完代码无需重新打包；
 rem 只有找不到 Python 时才退回 dist 里的打包产物（它可能是旧版本）。
 rem 想验证安装包效果时直接双击 dist\nanqi_schedule\nanqi_schedule.exe，或用 一键发版.bat 重新打包。

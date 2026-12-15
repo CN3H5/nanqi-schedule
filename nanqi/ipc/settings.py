@@ -14,7 +14,7 @@ r"""settings.py —— 应用设置、便签设置、备份导入导出与数据
 
 from __future__ import annotations
 
-from ..core.state import THEMES
+from ..core.state import THEMES, MAX_SYNC_MINUTES, valid_sync_minutes
 from ..geocoding import reverse_geocode
 from ..weather import patch_settings as patch_weather
 from ..widget_model import normalize_prefs
@@ -37,6 +37,8 @@ class SettingsHandlers(HandlerMixin):
             raise ValueError("设置格式无效")
         if "theme" in settings and settings["theme"] not in THEMES:
             raise ValueError("主题设置无效")
+        if "courseSyncMinutes" in settings and not valid_sync_minutes(settings["courseSyncMinutes"]):
+            raise ValueError(f"同步间隔需为 1 至 {MAX_SYNC_MINUTES} 之间的整数分钟")
         current_weather = self.store.state["settings"]["weather"]
         weather = settings.get("weather")
         updated_weather = patch_weather(current_weather, weather) if isinstance(weather, dict) else current_weather
@@ -55,6 +57,8 @@ class SettingsHandlers(HandlerMixin):
             for key in ("sound", "popup"):
                 if isinstance(settings.get(key), bool):
                     next_state["settings"][key] = settings[key]
+            if "courseSyncMinutes" in settings:
+                next_state["settings"]["courseSyncMinutes"] = settings["courseSyncMinutes"]
             if "theme" in settings:
                 next_state["settings"]["theme"] = settings["theme"]
             if isinstance(weather, dict):

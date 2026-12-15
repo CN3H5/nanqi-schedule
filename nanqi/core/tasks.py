@@ -84,7 +84,7 @@ _SERIES_ID_RE = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 # 所以落盘再读回来的计划天然符合这个顺序——快路径在真实数据上命中率接近 100%。
 _MASTER_KEYS = (
     "id", "title", "date", "time", "duration", "reminder", "category", "priority",
-    "notes", "done", "createdAt", "updatedAt", "kind", "tags", "attachments",
+    "notes", "done", "createdAt", "updatedAt", "kind", "tags", "attachments", "homeworkCourse",
     "notifiedAt", "snoozeUntil", "deliveryState", "seriesId", "seriesIndex",
 )
 _RANK = {key: index for index, key in enumerate(_MASTER_KEYS)}
@@ -201,11 +201,11 @@ def _canonical_delivery_state(value, signature: str) -> bool:
     if value["schedule"] != signature:
         return False
     stages = value["stages"]
-    if type(stages) is not list or len(stages) > 4:
+    if type(stages) is not list or len(stages) > 6:
         return False
     seen: set[str] = set()
     for stage in stages:
-        if stage not in ("early", "soon", "nap", "change") or stage in seen:
+        if stage not in ("early", "soon", "nap", "change", "assign", "submit") or stage in seen:
             return False
         seen.add(stage)
     return True
@@ -303,6 +303,10 @@ def _is_canonical(task: dict, allowed) -> bool:
     if "kind" in task:
         kind = task["kind"]
         if kind is None or kind not in KINDS:
+            return False
+    if "homeworkCourse" in task:
+        course = task["homeworkCourse"]
+        if type(course) is not str or not course or course != course.strip() or js_len(course) > 160 or category in ("course", "er-course", "exam"):
             return False
     if "tags" in task and not _canonical_tags(task["tags"]):
         return False
@@ -465,6 +469,9 @@ def _normalize_task(source: dict, existing: dict | None, allowed_categories) -> 
 
     if kind is not None:
         task["kind"] = kind
+    course = source.get("homeworkCourse", (existing or {}).get("homeworkCourse"))
+    if isinstance(course, str) and course.strip() and js_len(course.strip()) <= 160 and task["category"] not in ("course", "er-course", "exam"):
+        task["homeworkCourse"] = course.strip()
     if "tags" in source:
         task["tags"] = _clean_tags(source.get("tags"))
     if "attachments" in source:
@@ -482,7 +489,7 @@ def _normalize_task(source: dict, existing: dict | None, allowed_categories) -> 
         if isinstance(saved, dict) and existing.get("duration") == task["duration"]:
             signature = "|".join(str(task.get(k, "")) for k in ("date", "time", "reminder", "duration"))
             stages = saved.get("stages")
-            if saved.get("schedule") == signature and isinstance(stages, list) and all(s in ("early", "soon", "nap", "change") for s in stages):
+            if saved.get("schedule") == signature and isinstance(stages, list) and all(s in ("early", "soon", "nap", "change", "assign", "submit") for s in stages):
                 task["deliveryState"] = {"schedule": signature, "stages": list(dict.fromkeys(stages))}
 
     if existing and ("seriesId" in existing or "seriesIndex" in existing):

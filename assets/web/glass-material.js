@@ -13,7 +13,7 @@ const G=window.NanqiGlass;
 if(!G||!G.LiquidGlassWebGLV2)return;
 const BLEED=39;                       // 画布外扩：ceil(min(96,24+refraction84×.17))，与参考实现一致
 const HOSTS=[['.sidebar',0],['#editor',16],['#categories-dialog',16],['#settings-dialog',16],['#import-dialog',16],['#pomodoro-dialog',16],['#stats-dialog',16],['#habit-dialog',16]];
-const mounted=new Map();              // 宿主元素 -> {glass,canvas,backdrop,ro,frame}
+const mounted=new Map();              // 宿主元素 -> {glass,canvas,backdrop,ro,timer}
 let active=false;
 const reduced=window.matchMedia?window.matchMedia('(prefers-reduced-transparency: reduce)'):null;
 
@@ -70,15 +70,20 @@ function mount(host,radius){
  try{glass=new G.LiquidGlassWebGLV2(canvas,{compositeMode:'overlay',material:material()});}
  catch(e){canvas.remove();host.classList.remove('glass-gl');return;}
  const backdrop=document.createElement('canvas');
- const dpr=Math.min(window.devicePixelRatio||1,2);
- const state={glass,canvas,backdrop,ro:null,frame:0};
+ const state={glass,canvas,backdrop,ro:null,timer:0};
  host._nanqiGlass=state;mounted.set(host,state);
  const rec=()=>{
   const cw=host.clientWidth,ch=host.clientHeight;
   if(cw<10||ch<10)return;
-  canvas.width=Math.round((cw+2*BLEED)*dpr);canvas.height=Math.round((ch+2*BLEED)*dpr);
-  backdrop.width=canvas.width;backdrop.height=canvas.height;
-  const r=host.getBoundingClientRect(),scale=canvas.width/(cw+2*BLEED);
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const r=host.getBoundingClientRect();
+  const geometry=[cw,ch,dpr,r.left,r.top,window.innerWidth,window.innerHeight].join('|');
+  if(state.geometry===geometry)return;
+  state.geometry=geometry;
+  const width=Math.round((cw+2*BLEED)*dpr),height=Math.round((ch+2*BLEED)*dpr);
+  if(canvas.width!==width)canvas.width=backdrop.width=width;
+  if(canvas.height!==height)canvas.height=backdrop.height=height;
+  const scale=width/(cw+2*BLEED);
   paintBackdrop(backdrop.getContext('2d'),canvas.width,canvas.height,r.left-BLEED,r.top-BLEED,!!radius,scale);
   try{
    glass.setBackdrop&&glass.setBackdrop(backdrop,{update:'static'});
@@ -87,26 +92,26 @@ function mount(host,radius){
   }catch(e){unmount(host);}
  };
  state.rec=rec;
- // 尺寸变化用 rAF 合并：拖窗口时最多每帧重建一次，静止后零开销。
- // 与 renderer.js 同理配定时器兜底——页面隐藏时 rAF 永不触发。
- state.ro=new ResizeObserver(()=>{
-  if(state.frame)return;
-  const fire=()=>{state.frame=0;rec();};
-  state.frame=requestAnimationFrame(fire);
-  setTimeout(()=>{if(state.frame){cancelAnimationFrame(state.frame);fire();}},120);
- });
+ // 拖动时 CSS 缩放上一帧。等尺寸稳定后再分配纹理和采样背景。
+ state.schedule=()=>{
+  clearTimeout(state.timer);
+  state.timer=setTimeout(()=>{if(mounted.get(host)===state)rec();},120);
+ };
+ state.ro=new ResizeObserver(state.schedule);
  state.ro.observe(host);
  rec();
 }
 function unmount(host){
  const s=mounted.get(host);if(!s)return;
- if(s.frame)cancelAnimationFrame(s.frame);
+ clearTimeout(s.timer);
  s.ro&&s.ro.disconnect();
  try{s.glass.destroy&&s.glass.destroy();}catch(e){}
  s.canvas.remove();
  host.classList.remove('glass-gl');
  host._nanqiGlass=null;mounted.delete(host);
 }
+// 仅改变窗口宽度时，侧栏尺寸可能没变，背景采样位置仍需更新。
+window.addEventListener('resize',()=>{for(const s of mounted.values())s.schedule();});
 function unmountAll(){for(const host of[...mounted.keys()])unmount(host);}
 function mountAll(){
  for(const[sel,radius]of HOSTS){

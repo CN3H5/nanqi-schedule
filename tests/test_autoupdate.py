@@ -74,6 +74,7 @@ class FakeImporter:
 
 class Host(AutoUpdateMixin):
     def __init__(self) -> None:
+        self.store = SimpleNamespace(state={"settings": {}})
         self.quitting = False
         self._auto_update_busy = False
         self._import_busy = False
@@ -190,6 +191,15 @@ def test_start_schedules_interval_and_first_shot(monkeypatch):
     assert host._auto_update_timer.running is True
     assert connected == [host._run_background_update]
     assert fired == [ca.BG_UPDATE_FIRST_DELAY_MS]
+
+    changes = []
+    host._auto_update_timer = SimpleNamespace(interval=lambda: ca.BG_UPDATE_INTERVAL_MS, setInterval=changes.append)
+    host.refresh_course_sync_interval()
+    assert changes == []
+    for minutes in (180, 75):
+        host.store.state["settings"]["courseSyncMinutes"] = minutes
+        host.refresh_course_sync_interval()
+        assert changes[-1] == minutes * 60_000
 
     host.start_background_course_updates()  # 幂等：已排期就不再排
     assert fired == [ca.BG_UPDATE_FIRST_DELAY_MS]

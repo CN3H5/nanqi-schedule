@@ -46,42 +46,84 @@ const matchesStatus=t=>listStatus==='all'||(listStatus==='done'?t.done:!t.done);
 // 课表是「时间表」，不是待办：不算待办数、不算待办用时，也不参与过期判断。
 // 考试(exam)要算进去——它是一件要去完成的事，只是提醒方式与上课相同。
 const isCourseBlock=t=>t.category==='course';
+const canAssignHomework=t=>isCourseBlock(t)||t.category==='er-course';
 const isCourse=t=>t.category==='course'||t.category==='exam';
 const isOverdue=t=>!isCourseBlock(t)&&!t.done&&t.date<today();
-const sorted=ts=>ts.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+// 日期和时间已补零。按字段比较，避免排序时反复拼接日期字符串。
+function compareSchedule(a,b){
+ if(a.date!==b.date)return a.date<b.date?-1:1;
+ return a.time===b.time?0:a.time<b.time?-1:1;
+}
 // ── 渲染期缓存（性能优化，输出与原实现完全一致）──────────────────────────────
-// 原来 filtered() 会被调用 30 多次/帧：renderFour/renderWeek 逐日取任务（28 或 7 次）、
-// renderPanel 1 次、render() 与 renderList 各 1 次，而每次都要对**整份任务表**过滤 + 排序。
-// 任务一多（几百项）这一步就成了切换视图时的主要开销。这里在同一帧内只算一次，
-// 并把结果按日期建索引；render() 开始时重置，结束时清空，跨帧不会拿到旧数据。
+// Bridge 每次交付完整快照，前端只读。只保留当前快照和当前筛选的索引。
+let snapshotCache;
 function beginFrame(){
- const now=new Date(),categories=catList(),categoryById=new Map();
- for(const category of categories)if(!categoryById.has(category.id))categoryById.set(category.id,category);
- frameCache={
-  now,today:key(now),categories,categoryById,
-  rangeStart:key(anchor),rangeEnd:key(add(anchor,mode==='week'?7:mode==='agenda'?14:28)),
-  list:null,byDay:null,viewTasks:null,
- };
+ const now=new Date(),date=key(now),categories=catList();
+ if(snapshotCache?.state!==state||snapshotCache.today!==date){
+  const categoryById=new Map();
+  for(const c of categories)if(!categoryById.has(c.id))categoryById.set(c.id,c);
+  snapshotCache={state,today:date,categories,categoryById,rows:new WeakMap()};
+ }
+ const cache=snapshotCache;
+ if(cache.filter!==filter||cache.tagFilter!==tagFilter||cache.query!==query){
+  if(cache.tagFilter!==tagFilter)cache.rows=new WeakMap();
+  Object.assign(cache,{filter,tagFilter,query,list:null,byDay:null,views:new Map()});
+ }
+ frameCache={now,today:date,categories,categoryById:cache.categoryById,
+  rangeStart:key(anchor),rangeEnd:key(add(anchor,mode==='week'?7:mode==='agenda'?14:28))};
 }
 function endFrame(){frameCache=null;}
 function filtered(ts=state.tasks){
- // 只缓存「整份任务表」这一种调用；传入自定义数组时仍按原样即时计算，避免语义变化。
- // tagFilter（v0.5.0）：点任务上的 #标签 即按该标签过滤。
- if(frameCache&&ts===state.tasks){if(!frameCache.list)frameCache.list=sorted(ts.filter(t=>(!filter||t.category===filter)&&(!tagFilter||((t.tags||[]).includes(tagFilter)))&&(!query||(t.title+' '+t.notes+' '+(t.tags||[]).join(' ')).toLowerCase().includes(query.toLowerCase()))));return frameCache.list;}
- return sorted(ts.filter(t=>(!filter||t.category===filter)&&(!tagFilter||((t.tags||[]).includes(tagFilter)))&&(!query||(t.title+' '+t.notes+' '+(t.tags||[]).join(' ')).toLowerCase().includes(query.toLowerCase()))));
+ const cache=frameCache&&ts===state.tasks?snapshotCache:null;
+ if(cache?.list)return cache.list;
+ const needle=query.toLowerCase();
+ const ordered=cache?(cache.sorted??=ts.slice().sort(compareSchedule)):ts.slice().sort(compareSchedule);
+ const matches=t=>{
+  if(filter&&t.category!==filter)return false;
+  if(tagFilter&&!t.tags?.includes(tagFilter))return false;
+  if(!needle)return true;
+  const index=cache&&(cache.search??=new WeakMap());
+  let text=index?.get(t);
+  if(text===undefined){
+   text=(t.title+' '+t.notes+' '+(t.tags||[]).join(' ')).toLowerCase();
+   index?.set(t,text);
+  }
+  return text.includes(needle);
+ };
+ const result=filter||tagFilter||needle?ordered.filter(matches):ordered;
+ if(cache)cache.list=result;
+ return result;
 }
 function dayIndex(){
  if(!frameCache)return null;
- if(!frameCache.byDay){const map=new Map();for(const t of filtered()){const bucket=map.get(t.date);if(bucket)bucket.push(t);else map.set(t.date,[t]);}frameCache.byDay=map;}
- return frameCache.byDay;
+ if(!snapshotCache.byDay){
+  const map=new Map();
+  for(const t of filtered()){
+   const bucket=map.get(t.date);
+   if(bucket)bucket.push(t);else map.set(t.date,[t]);
+  }
+  snapshotCache.byDay=map;
+ }
+ return snapshotCache.byDay;
+}
+function firstOnOrAfter(list,date){
+ let left=0,right=list.length;
+ while(left<right){
+  const mid=(left+right)>>>1;
+  if(list[mid].date<date)left=mid+1;else right=mid;
+ }
+ return left;
 }
 function viewTasks(){
  if(frameCache.viewTasks)return frameCache.viewTasks;
- const {today:date}=frameCache;
  const list=filtered();
- if(view==='today')frameCache.viewTasks=list.filter(t=>t.date===date||isOverdue(t));
- else if(view==='done')frameCache.viewTasks=list.filter(t=>t.done);
- else frameCache.viewTasks=list.filter(inRange);
+ if(view==='today'||view==='done'){
+  const views=snapshotCache.views;
+  if(!views.has(view))views.set(view,list.filter(view==='done'?t=>t.done:t=>t.date===frameCache.today||isOverdue(t)));
+  frameCache.viewTasks=views.get(view);
+ }else{
+  frameCache.viewTasks=list.slice(firstOnOrAfter(list,frameCache.rangeStart),firstOnOrAfter(list,frameCache.rangeEnd));
+ }
  return frameCache.viewTasks;
 }
 function inRange(t){
@@ -93,6 +135,11 @@ const summaryIsWeekly=()=>view==='calendar'&&mode==='week';
 function frameTotals(summaryDays){
  const summaryStart=monday(frameCache.now),start=key(summaryStart),end=key(add(summaryStart,summaryDays));
  const weekStart=monday(parse(selected)),weekStartKey=key(weekStart),weekEndKey=key(add(weekStart,7));
+ const previous=snapshotCache.totals;
+ if(previous?.start===weekStartKey&&previous.days===summaryDays){
+  frameCache.pendingDays=previous.pendingDays;
+  return previous.values;
+ }
  const openIds=new Set(),pendingDays=new Set(),categoryCounts=new Map(),courseIds=new Set();
  let todayCount=0,summaryCount=0,done=0,minutes=0,weekCount=0,weekDone=0;
  for(const task of state.tasks){
@@ -117,7 +164,9 @@ function frameTotals(summaryDays){
   else minutes+=task.duration;
  }
  frameCache.pendingDays=pendingDays;
- return {todayCount,openIds,courseIds,categoryCounts,summaryCount,done,hours:minutes/60,weekCount,weekDone};
+ const values={todayCount,openIds,courseIds,categoryCounts,summaryCount,done,hours:minutes/60,weekCount,weekDone};
+ snapshotCache.totals={start:weekStartKey,days:summaryDays,pendingDays,values};
+ return values;
 }
 function dayTasks(d){const index=dayIndex();if(index)return index.get(d)||[];return filtered().filter(t=>t.date===d);}
 function calendarDayTasks(d){return dayTasks(d).filter(t=>showCompleted||!t.done);}
@@ -234,13 +283,16 @@ const setDisplay=(el,v)=>{if(el&&el.style.display!==v)el.style.display=v;};
 // 变了的行——大组里勾选一项只重排一行；行数对不上（增删行）才退回整组重写。
 let calKey='',calBase='',calCache=[],calRows=[];
 function paintCalendar(groups,shell){
+ cancelFill();
  const cal=$('#calendar');
- const reload=()=>{cancelFill();calKey=calBase;cal.innerHTML=shell();calCache=groups.map(g=>g.parts.slice());calRows=groups.map(g=>(g.rows||g.parts.map(()=>null)).slice(0,g.parts.length));};
+ const reload=()=>{calKey=calBase;cal.innerHTML=shell();calCache=groups.map(g=>g.parts.slice());calRows=groups.map(g=>(g.rows||g.parts.map(()=>null)).slice(0,g.parts.length));};
  let stale=calKey!==calBase;
  for(let g=0;!stale&&g<groups.length;g++)stale=!calCache[g]||calCache[g].length!==groups[g].parts.length;
  if(stale)return reload();
  for(let g=0;g<groups.length;g++){
-  const parts=groups[g].parts,cache=calCache[g],rows=groups[g].rows,els=cal.querySelectorAll(groups[g].sel);
+  const parts=groups[g].parts,cache=calCache[g],rows=groups[g].rows;
+  if(parts.every((html,i)=>html===cache[i]))continue;
+  const els=cal.querySelectorAll(groups[g].sel);
   if(els.length!==parts.length)return reload();   // DOM 与缓存脱节（不该发生）：兜底整块重建
   for(let i=0;i<parts.length;i++){
    if(parts[i]===cache[i])continue;
@@ -264,13 +316,13 @@ function paintCalendar(groups,shell){
 }
 // ── 渐进填充（软件渲染专属）：超大清单/看板先画首屏、其余分组分帧补齐 ─────────
 // 实测（800 项、软件渲染）：清单切换 = 脚本 ~80ms + 布局 235-346ms + 光栅 ~420ms，
-// 看板 ~950ms，全部压在一次一帧里。先只画首屏（约 150 行 / 每列 60 卡）让切换
+// 看板 ~950ms，全部压在一次一帧里。先只画首屏（约 36 行 / 每列 20 卡）让切换
 // 立即出内容，剩余部分每帧补一批：滚动条随内容增长，首屏内容不变，与分块补丁
 // 完全兼容（calCache 与 DOM 同步增长）。GPU 模式不启用：合成器本来便宜，且
 // board-layout 的测量布局按全量 DOM 计数，补齐会让它的 items 索引脱节。
 // 每个填充步先核对 calCache 引用与 children 数：任何一次整块重建（换视图、数据
 // 更新）都会让两者脱节，此时立即停手——新渲染会按新数据重新调度，绝不重复追加。
-const FILL_FIRST_ROWS=150,FILL_CHUNK_ROWS=90,BOARD_FIRST_CARDS=60;
+const FILL_FIRST_ROWS=36,FILL_CHUNK_ROWS=48,BOARD_FIRST_CARDS=20;
 let fillRAF=0;
 function cancelFill(){if(fillRAF){cancelAnimationFrame(fillRAF);fillRAF=0;}}
 function scheduleListFill(queue){
@@ -297,7 +349,7 @@ function scheduleBoardFill(queue){
  cancelFill();
  const cacheRef=calCache[0];
  if(!cacheRef||!queue.length)return;
- let index=0;
+ let index=0,cursor=BOARD_FIRST_CARDS;
  const step=()=>{
   fillRAF=0;
   const cal=$('#calendar');
@@ -305,8 +357,13 @@ function scheduleBoardFill(queue){
   const column=cal.querySelector('.board-grid > .board-column[data-priority="'+queue[index].prio+'"]');
   const list=column&&column.querySelector('.board-list');
   // 卡片数对不上说明该列刚被数据更新重写过：停手，交给新渲染重新调度。
-  if(!list||list.children.length!==BOARD_FIRST_CARDS||typeof list.insertAdjacentHTML!=='function')return;
-  try{list.insertAdjacentHTML('beforeend',queue[index].rest);}catch(error){return;}
+  if(!list||list.children.length!==cursor||typeof list.insertAdjacentHTML!=='function')return;
+  const cards=queue[index].rows.items;
+  const end=Math.min(cursor+FILL_CHUNK_ROWS,cards.length);
+  list.insertAdjacentHTML('beforeend',cards.slice(cursor,end).join(''));
+  cursor=end;
+  if(cursor<cards.length){fillRAF=requestAnimationFrame(step);return;}
+  cursor=BOARD_FIRST_CARDS;
   // 补齐完成：把该列缓存登记成「完整块」，否则下一帧分块比对会把整列再重写一遍。
   calCache[0][queue[index].part]=queue[index].full;
   if(calRows[0])calRows[0][queue[index].part]=queue[index].rows||null;
@@ -433,6 +490,7 @@ function renderNow(){
  // 类名在渲染的同一个同步任务里切换，浏览器绘制时取的是最终状态，来得及生效。
  const viewKey=view+'|'+(view==='calendar'?mode:'');
  const newView=viewKey!==lastViewKey;
+ if(newView)searchReturn=null;
  // 壳层帧与补帧期间保持动画可用（no-enter 关着），.view-enter 才能播完整场。
  document.documentElement.classList.toggle('no-enter',!newView&&!shellPhase);
  lastViewKey=viewKey;
@@ -444,7 +502,7 @@ function renderNow(){
  calBase=viewKey+'|'+key(anchor)+'|'+(filter||'')+'|'+(tagFilter||'')+'|'+query;
  // 两阶段入口：只画壳层就返回，内容等下一帧（render() 的 rAF；窗口隐藏时
  // 由 120ms 定时器兜底）。拖拽期间不进壳层，deferredRender 逻辑照旧。
- if(newView&&view==='calendar'&&mode!=='board'&&mode!=='list'){
+ if(newView&&window.nanqiRenderMode==='gpu'&&view==='calendar'&&mode!=='board'&&mode!=='list'){
   shellPhase=true;
   paintShell();
   wrapForAnimation();
@@ -464,8 +522,9 @@ function renderNow(){
  // 原来这里是 state.history.filter(h => ... state.tasks.some(...))：待处理提醒最多 300 条、
  // 任务最多 10000 项，最坏情况是 300 万次比较，每次广播都会做一遍。改成先建 id 集合，
  // 变成 O(任务数 + 提醒数)，结果完全一致。
- // 课程不进提醒中心（后端已不再写入），旧版本遗留的课程历史记录在这里再挡一道。
- const pending=state.history.filter(h=>!h.dismissed&&openIds.has(h.taskId)&&!courseIds.has(h.taskId));
+ // 普通上课提醒不保留。作业提示只在发出当天显示，关闭独立弹窗时也能从这里添加。
+ const pending=state.history.filter(h=>!h.dismissed&&openIds.has(h.taskId)&&
+  (h.homeworkStage?key(new Date(h.at))===today():!courseIds.has(h.taskId)));
  setText($('#reminder-count'),pending.length);setDisplay($('#bell-dot'),pending.length?'block':'none');
  renderCategories(frameCache.categories,categoryCounts);
  // 摘要卡只统计「计划」：课程是整学期的固定占用，没有完成与否的概念，
@@ -517,7 +576,7 @@ function renderNow(){
   if(el){el.classList.add('locate-flash');setTimeout(()=>el.classList.remove('locate-flash'),2400);}
   flashTaskId='';
  }
- renderMini();renderPanel(newView||shellPhase,weekCount,weekDone);renderSidebarTags();
+ renderMini();renderPanel(window.nanqiRenderMode==='gpu'&&(newView||shellPhase),weekCount,weekDone);renderSidebarTags();
  updatePomoBadge();pomoEnsureTick();
  wrapForAnimation();   // 统一套一层入场容器，让每次切换都有一次轻量过渡
  window.NanqiBoardLayout?.reconcile(cal,layoutSignatures);
@@ -564,7 +623,7 @@ function renderFour(){
 function renderWeek(){
  const days=Array.from({length:7},(_,i)=>add(anchor,i));
  const {now,today:date}=frameCache;
- const nowLineTop=(now.getHours()*60+now.getMinutes())*1.2;
+ const nowLineTop=minuteOffset(now);
  // 区块 = 7 个天列（24 个整点格 + 事件块 + 现在线）与表头 7 个日期按钮；
  // 表头只有跨天时 today 角标才变，所以它单独一组，日常勾选不会连带重写。
  const heads=days.map((d,i)=>'<button data-select="'+key(d)+'" class="'+(key(d)===date?'today':'')+'">周'+SHORT[i]+'<b>'+d.getDate()+'</b></button>');
@@ -595,16 +654,13 @@ function renderWeek(){
   minWidths.push(maxLanes===1?56:maxLanes*60);
   return '<div class="week-column" data-date="'+dateKey+'">'+hourCells(dateKey)+placements.join('')+(dateKey===date?'<div class="now-line" style="top:'+nowLineTop+'px"></div>':'')+'</div>';
  });
- // 列宽自适应（v1.4.1）：各列最小宽之和超出可视宽度时按比例压缩下限，保证
- // 7 天完整可见，而不是把后面的天推出横向滚动区外。读一次 clientWidth 会强制
- // 布局，但换视图/翻页本来就伴随布局，代价可接受。
- const avail=($('.week-scroll')?.clientWidth||0)-48;
+ // 按可用宽度实时缩小泳道下限，拖动窗口时无需读取布局或重建事件块。
  const totalMin=minWidths.reduce((sum,width)=>sum+width,0);
- const widths=avail>0&&totalMin>avail?minWidths.map(width=>Math.max(32,Math.round(width*avail/totalMin))):minWidths;
- const tracks='48px '+widths.map(width=>'minmax('+width+'px,1fr)').join(' ');
+ const tracks='48px '+minWidths.map(width=>
+  'minmax(min('+width+'px, calc((100% - 48px) * '+(width/totalMin)+')),1fr)').join(' ');
  paintCalendar([{sel:'.week-header > button',parts:heads},{sel:'.week-body > .week-column',parts:cols}],()=>'<div class="week-scroll" tabindex="0" role="region" aria-label="周日历"><div class="week-grid"><div class="week-header"><span></span>'+heads.join('')+'</div><div class="week-body"><div class="time-labels">'+HOURS+'</div>'+cols.join('')+'</div></div></div>');
  $('.week-grid').style.setProperty('--week-tracks',tracks);
- $('.week-grid').style.minWidth=(48+widths.reduce((sum,width)=>sum+width,0))+'px';
+ $('.week-grid').style.minWidth='';
 }
 // 四象限视图：把未完成计划按 重要×紧急 分成四格（参照滴答清单的四象限）。
 // 课表是固定时间表不是待办，不进矩阵；「重要」= 标记为重要计划，「紧急」= 今天到期或已逾期。
@@ -631,14 +687,17 @@ function renderBoard(){
   const head='<h3 class="list-group-title">'+title+'<span>'+items.length+'</span></h3>';
   const cards=items.map(cardOf);
   colRows[idx]=items.length?{head,sel:'.board-card',items:cards}:null;
-  // 软件渲染下超预算的列先画前 60 张，其余分帧补齐（列数与标题计数始终显示全量）。
-  const soft=window.nanqiRenderMode!=='gpu'&&items.length>BOARD_FIRST_CARDS;
+  // 只在新视图首绘时分批填充。更新已有列时比较完整内容，避免清空后重建。
+  const soft=window.nanqiRenderMode!=='gpu'&&calKey!==calBase&&items.length>BOARD_FIRST_CARDS;
   const shown=soft?cards.slice(0,BOARD_FIRST_CARDS):cards;
-  if(soft)fillQueue.push({prio,part:idx,rest:cards.slice(BOARD_FIRST_CARDS).join(''),full:'<section class="board-column'+(prio==='high'?' q-iu':'')+'" data-priority="'+prio+'">'+head+'<div class="board-list">'+cards.join('')+'</div></section>',rows:colRows[idx]});
+  if(soft)fillQueue.push({prio,part:idx,full:'<section class="board-column'+(prio==='high'?' q-iu':'')+'" data-priority="'+prio+'">'+head+'<div class="board-list">'+cards.join('')+'</div></section>',rows:colRows[idx]});
   return '<section class="board-column'+(prio==='high'?' q-iu':'')+'" data-priority="'+prio+'">'+head+'<div class="board-list">'+(items.length?shown.join(''):'<button type="button" class="quadrant-empty" data-new-priority="'+prio+'">'+icon('plus')+'新建</button>')+'</div></section>';};
  const cols=[col('high','重要',0),col('normal','普通',1),col('low','低',2)];
  paintCalendar([{sel:'.board-grid > .board-column',parts:cols,rows:colRows}],()=>'<div class="board-grid">'+cols.join('')+'</div>');
- if(fillQueue.length)scheduleBoardFill(fillQueue);
+ if(fillQueue.length){
+  for(const entry of fillQueue)calRows[0][entry.part]=null;
+  scheduleBoardFill(fillQueue);
+ }
  return cols;
 }
 // 日程视图（v0.6.3，参照滴答清单「日程」）：窗口内的全部事项（含课表）按天分组、
@@ -650,7 +709,7 @@ function renderAgenda(){
  const byDay=new Map();
  for(const t of ts){const b=byDay.get(t.date);if(b)b.push(t);else byDay.set(t.date,[t]);}
  const parts=days.map(d=>{
-  const k=key(d),items=(byDay.get(k)||[]).sort((a,b)=>a.time.localeCompare(b.time));
+  const k=key(d),items=byDay.get(k)||[];
   if(!items.length)return '';
   return '<section class="agenda-day'+(k===today()?' today':'')+'"><div class="agenda-date"><b>'+d.getDate()+'</b><span>'+['周日','周一','周二','周三','周四','周五','周六'][d.getDay()]+'</span></div><div class="agenda-list">'+items.map(agendaItem).join('')+'</div></section>';
  }).filter(Boolean);
@@ -661,7 +720,16 @@ function agendaItem(t){
  const end=minToTime(Math.min(timeToMin(t.time)+Math.max(t.duration,25),1439));
  return '<button class="agenda-item'+(t.done?' done':'')+'" data-task="'+esc(t.id)+'" style="'+style(t)+'" title="'+esc(t.title+' · '+t.time+' – '+end)+'"><span class="agenda-time">'+esc(t.time)+' – '+end+'</span><i class="agenda-dot" aria-hidden="true"></i><span class="agenda-main"><strong>'+esc(t.title)+(t.priority==='high'?' <span class="event-important" role="img" aria-label="重要">'+icon('flag')+'</span>':'')+(t.kind==='review'?' <span class="kind-badge">复习</span>':t.kind==='plan'?' <span class="kind-badge">计划</span>':'')+'</strong><span class="agenda-cat">'+esc(catShort(catOf(t.category)))+'</span></span></button>';
 }
-function row(t,withDate){const c=catOf(t.category);const tags=(t.tags||[]).map(g=>'<button type="button" class="tag tag-plain'+(tagFilter===g?' active':'')+'" data-tag="'+esc(g)+'" title="按 #'+esc(g)+' 过滤">#'+esc(g)+'</button>').join('');
+function row(t,withDate){
+ if(!frameCache)return buildRow(t,withDate);
+ const rows=snapshotCache.rows;
+ let pair=rows.get(t);
+ if(!pair){pair=[];rows.set(t,pair);}
+ // Only search presence changes row markup (the locate button).
+ const variant=(withDate?1:0)+(query?2:0);
+ return pair[variant]??(pair[variant]=buildRow(t,withDate));
+}
+function buildRow(t,withDate){const c=catOf(t.category);const tags=(t.tags||[]).map(g=>'<button type="button" class="tag tag-plain'+(tagFilter===g?' active':'')+'" data-tag="'+esc(g)+'" title="按 #'+esc(g)+' 过滤">#'+esc(g)+'</button>').join('');
  // 番茄联动徽章：进行中的会话带脉冲点；今天的累计番茄数只在 >0 时出现（课程块除外）。
  const pomo=pomoState(),pomoCount=((pomo.tasks&&pomo.tasks[today()])||{})[t.id]||0;
  const pomoChips=isCourseBlock(t)?'':(pomo.active&&pomo.active.taskId===t.id?'<span class="pomo-chip running" title="番茄专注进行中"><i class="pomo-pulse" aria-hidden="true"></i>专注中</span>':'')+(pomoCount>0?'<span class="pomo-chip" title="今天完成 '+pomoCount+' 个番茄">'+icon('timer')+pomoCount+'</span>':'');
@@ -781,21 +849,48 @@ async function savePomoSettings(){
   state=r;render();toast('专注设置已保存');
  }catch(e){$('#pomo-error').textContent=e.message.replace(/^Error invoking remote method '[^']+': Error: /,'');}
 }
+// 搜索期间只保留进入搜索前的一个清单。恢复前比对完整分组，确保改动过的任务不会回退。
+let searchReturn=null;
+function reuseList(sections,rows){
+ if(window.nanqiRenderMode!=='software'||view!=='calendar'||mode!=='list')return false;
+ const cal=$('#calendar');
+ if(query){
+  const originalKey=calBase.slice(0,-query.length);
+  if(!searchReturn&&calKey===originalKey&&!fillRAF&&cal.firstElementChild?.matches('.list-view')
+    &&calRows[0].reduce((n,group)=>n+(group?.items.length||0),0)<=1500){
+   searchReturn={key:calKey,element:cal.firstElementChild,parts:calCache[0],scroll:cal.scrollTop};
+  }
+  return false;
+ }
+ const saved=searchReturn;
+ searchReturn=null;
+ if(!saved||saved.key!==calBase||saved.parts.length!==sections.length||
+    !sections.every((html,i)=>html===saved.parts[i]))return false;
+ cancelFill();
+ cal.replaceChildren(saved.element);
+ calKey=calBase;calCache=[sections.slice()];calRows=[rows.slice()];
+ cal.scrollTop=saved.scroll;
+ return true;
+}
 function renderList(pending){
  // 区块 = .list-view 的直接子节点（按天分组 / 提醒行 / 空状态）。分组数量一变就整块重建，
  // 否则只重写内容变了的组。
  if(view==='inbox'){
-  const hs=pending.filter(h=>filtered().some(t=>t.id===h.taskId)).reverse();
-  const rows=hs.map(h=>{const t=state.tasks.find(t=>t.id===h.taskId);return '<div class="reminder-row"><h3>'+esc(t.title)+'</h3><p>'+t.date+' '+t.time+' · '+esc(catOf(t.category).name)+'</p><div class="actions"><button class="small-button" data-reminder="'+t.id+'" data-action="done">'+icon('check')+'完成</button><button class="small-button" data-reminder="'+t.id+'" data-action="snooze">10 分钟后提醒</button><button class="text-button" data-reminder="'+t.id+'" data-action="dismiss">知道了</button></div></div>';});
+  const visible=new Map(filtered().map(t=>[t.id,t]));
+  const hs=pending.filter(h=>visible.has(h.taskId)).reverse();
+  const rows=hs.map(h=>{const t=visible.get(h.taskId);
+   if(h.homeworkStage==='assign')return '<div class="reminder-row"><h3>'+esc(t.title)+' 已下课</h3><div class="actions"><button class="small-button" data-reminder="'+esc(t.id)+'" data-action="homework">添加作业待办</button><button class="text-button" data-reminder="'+esc(t.id)+'" data-action="dismiss">没有作业</button></div></div>';
+   const label=h.homeworkStage==='submit'?'明天交作业 · '+esc(t.homeworkCourse||'')+' · ':'';
+   return '<div class="reminder-row"><h3>'+label+esc(t.title)+'</h3><p>'+t.date+' '+t.time+' · '+esc(catOf(t.category).name)+'</p><div class="actions"><button class="small-button" data-reminder="'+t.id+'" data-action="done">'+icon('check')+'完成</button>'+(t.reminder<0?'':'<button class="small-button" data-reminder="'+t.id+'" data-action="snooze">10 分钟后提醒</button>')+'<button class="text-button" data-reminder="'+t.id+'" data-action="dismiss">知道了</button></div></div>';});
   const blank=empty('没有待处理的提醒',false);
   paintCalendar([{sel:'.list-view > *',parts:hs.length?rows:[blank]}],()=>'<div class="list-view">'+(hs.length?rows.join(''):blank)+'</div>');return;
  }
  let ts=viewTasks();
  if(view!=='done')ts=ts.filter(matchesStatus);
- const groups=[...new Set(ts.map(t=>t.date))];
+
  // 分组内容按日期建索引：原来是每个分组各扫一遍整份列表（28 个组 × N 项）。
- const byDay=new Map();for(const t of ts){const b=byDay.get(t.date);if(b)b.push(t);else byDay.set(t.date,[t]);}
- const dayOf=d=>byDay.get(d)||[];
+ const byDay=new Map();if(view!=='today')for(const t of ts){const b=byDay.get(t.date);if(b)b.push(t);else byDay.set(t.date,[t]);}
+
  const parts=[],counts=[],rowsArr=[];
  if(view==='today'){
   const overdue=ts.filter(isOverdue),current=ts.filter(t=>t.date===today()&&!isCourseBlock(t));
@@ -803,13 +898,14 @@ function renderList(pending){
   if(overdue.length){const items=overdue.map(row);const head='<h3 class="list-group-title">逾期未完成 <span>'+overdue.length+'</span></h3>';parts.push('<section class="today-group overdue-group">'+head+items.join('')+'</section>');rowsArr.push({head,sel:'.task-row',items});}
   if(current.length){const items=current.map(row);const head='<h3 class="list-group-title">今天 <span>'+current.length+'</span></h3>';parts.push('<section class="today-group">'+head+items.join('')+'</section>');rowsArr.push({head,sel:'.task-row',items});}
   parts.push(habitsSection());rowsArr.push(null);
- }else for(const d of groups){const items=dayOf(d),itemRows=items.map(row);counts.push(items.length);const head='<h3 class="list-group-title">'+dayGroupTitle(parse(d))+'<span>'+items.length+'</span>'+(view==='calendar'?'<button type="button" class="list-day-add" data-new-date="'+d+'" aria-label="'+d+' 添加计划">'+icon('plus')+'添加计划</button>':'')+'</h3>';parts.push('<section class="list-day-group" data-list-date="'+d+'">'+head+itemRows.join('')+'</section>');rowsArr.push({head,sel:'.task-row',items:itemRows});}
+ }else for(const [d,items] of byDay){const itemRows=items.map(row);counts.push(items.length);const head='<h3 class="list-group-title">'+dayGroupTitle(parse(d))+'<span>'+items.length+'</span>'+(view==='calendar'?'<button type="button" class="list-day-add" data-new-date="'+d+'" aria-label="'+d+' 添加计划">'+icon('plus')+'添加计划</button>':'')+'</h3>';parts.push('<section class="list-day-group" data-list-date="'+d+'">'+head+itemRows.join('')+'</section>');rowsArr.push({head,sel:'.task-row',items:itemRows});}
  const emptyTitle=view==='done'||listStatus==='done'?'还没有已完成的计划':listStatus==='todo'?'当前没有待办计划':'这段时间还没有计划';
  const blank=empty(query?'未找到匹配的计划':emptyTitle,view!=='done'&&listStatus!=='done'&&!query);
  const sections=parts.length?parts:[blank];
+ if(reuseList(sections,rowsArr))return {kind:'list',key:view,parts:sections};
  let shown=sections,shownRows=rowsArr,fillQueue=null;
  // 渐进填充：行数超首屏预算时先画前几个整组，剩余组分帧追加（软件渲染专属）。
- if(window.nanqiRenderMode!=='gpu'&&counts.length>1){
+ if(window.nanqiRenderMode!=='gpu'&&calKey!==calBase&&counts.length>1){
   let rows=0,cut=0;
   while(cut<counts.length&&(rows===0||rows+counts[cut]<=FILL_FIRST_ROWS)){rows+=counts[cut];cut++;}
   if(cut<counts.length){
@@ -825,9 +921,12 @@ function renderList(pending){
 // ── 标签筛选（v0.5.0）：侧栏「常用标签」+ 任务上的 #标签可点击 ──────────────
 // 只统计计划（课表块没有标签）；top 8，点击即切换 tagFilter，再点一次取消。
 function topTags(){
+ if(frameCache&&snapshotCache.tags)return snapshotCache.tags;
  const counts=new Map();
  for(const t of state.tasks){if(isCourseBlock(t))continue;for(const g of t.tags||[])counts.set(g,(counts.get(g)||0)+1);}
- return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+ const tags=[...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+ if(frameCache)snapshotCache.tags=tags;
+ return tags;
 }
 function renderSidebarTags(){
  const block=$('#sidebar-tags'),label=$('#tags-label');if(!block)return;
@@ -1110,17 +1209,26 @@ function fillCategoryOptions(selectedId){
  select.innerHTML=catList().map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
  select.value=catList().some(c=>c.id===selectedId)?selectedId:catList()[0].id;
 }
-function openEditor(t=null,date=selected,time='09:00'){
+function openEditor(t=null,date=selected,time='09:00',course=''){
  editing=t;manual={};repeatUntilAuto=true;popoverSyncing=false;
  attachmentsDraft=(t&&t.attachments||[]).map(a=>({name:a.name,path:a.path}));
  const f=$('#task-form');f.reset();
  f.elements.id.value=t?.id||'';
+ const linked=t?.homeworkCourse||course;
+ const courses=new Set(state.tasks.filter(canAssignHomework).map(x=>x.title));
+ if(linked)courses.add(linked);
+ f.elements.homeworkCourse.replaceChildren(new Option('无',''),...[...courses].map(name=>new Option(name,name)));
+ f.elements.homeworkCourse.value=linked;
  f.elements.quick.value=t?t.title+(t.notes?'\n'+t.notes:''):'';
  fillCategoryOptions(t?.category||filter||catList()[0].id);
+ if(course){
+  fillCategoryOptions(catList().find(c=>!['course','er-course','exam'].includes(c.id))?.id);
+  manual.category=true;
+ }
  f.elements.kind.value=t?.kind&&KIND_NAMES[t.kind]?t.kind:'schedule';
  f.elements.date.value=t?.date||date;f.elements.time.value=t?.time||time;
  f.elements.endTime.value=t?minToTime((timeToMin(t.time)+t.duration)%1440):'';
- f.elements.reminder.value=String(t?t.reminder:10);
+ f.elements.reminder.value=String(t?t.reminder:course?-1:10);
  f.elements.priority.checked=t?.priority==='high';
  f.elements.tags.value=(t?.tags||[]).join(' ');
  f.elements.repeat.value='1';f.elements.repeatUntil.value='';f.elements.examDate.value='';
@@ -1129,29 +1237,23 @@ function openEditor(t=null,date=selected,time='09:00'){
  editorDefaults.priority=f.elements.priority.checked;
  if(t)for(const n of ['date','time','endTime','reminder','category','priority','tags','kind'])manual[n]=true;
  $('#editor-title').textContent=t?'编辑计划':'新建计划';$('#delete-task').hidden=!t;$('#form-error').textContent='';
- setEditorOptions(false);renderAttachments();
+ setEditorOptions(!!course);renderAttachments();
  const parsed=effectiveParse();renderChips(parsed);renderPreview();syncEditorVisibility();syncEditorHint();
  openDialog($('#editor'));setTimeout(()=>f.elements.quick.focus(),50);
 }
-// ── 任务完成的三段编排（参照 Things 3）─────────────────────────────────────
-// 按下勾选 → 圆底填充（160ms）→ 打勾弹出（一次弹性过冲，动量类反馈允许）→
-// 划线（text-decoration-color 过渡）。act() 在划线结束后才发：state 广播的
-// 重绘会整块替换行 DOM，先发必把动画腰斩；完成后的重绘结果与编排终态一致，
-// 视觉上无缝衔接。重复系列（弹处理范围对话框）不编排。返回是否编排了。
-async function celebrateComplete(check,taskId){
- const row=check.closest('.task-row');
- if(!row||row.classList.contains('completing'))return false;
- try{
-  const preview=await api.previewTaskAction(taskId,'complete');
-  if(preview&&preview.followingCount>1)return false;
- }catch(e){return false;}
- const reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- if(reduce)return false;
- row.classList.add('completing');
- setTimeout(()=>{check.innerHTML=icon('check');check.classList.add('popping');playCompleteSound();},160);
- setTimeout(()=>row.classList.add('strikethrough'),400);
- await new Promise(r=>setTimeout(r,560));
- return true;
+// 保存由 beginTaskAction 立即提交。动画只装饰已确认的结果，失败或取消无需回滚 DOM。
+function celebrateComplete(id){
+ if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ playCompleteSound();
+ requestAnimationFrame(()=>{
+  for(const check of document.querySelectorAll('.task-check.checked[data-toggle]')){
+   if(check.dataset.toggle!==id)continue;
+   const row=check.closest('.task-row');
+   check.classList.add('popping');
+   row?.classList.add('strikethrough');
+   setTimeout(()=>{check.classList.remove('popping');row?.classList.remove('strikethrough');},300);
+  }
+ });
 }
 // 完成音：WebAudio 现场合成两音上行，不引音频文件；gate 在「提醒声音」设置
 // （与系统通知同一开关）。AudioContext 需要用户手势——勾选本身就是手势。
@@ -1188,17 +1290,14 @@ document.addEventListener('click',async e=>{
  if(b.dataset.toggle){
   const t=state.tasks.find(t=>t.id===b.dataset.toggle);
   if(t){
-   const celebrated=t.done?false:await celebrateComplete(b,t.id);
    const result=await run(()=>window.NanqiTaskActions.act(t.id,t.done?'reopen':'complete'));
-   // 编排只是视觉假象：完成失败（含弹范围对话框取消）时要立即回渲染真值，
-   // 否则假勾选会一直挂在界面上。
-   if(!result&&celebrated)render();
+   if(result&&!t.done&&!t.seriesId)celebrateComplete(t.id);
    return;
   }
  }
  if(b.dataset.newDate){selected=b.dataset.newDate;openEditor(null,selected);return;}
- if(b.dataset.view){setView(b.dataset.view);return;}
- if(b.dataset.mode){setCalendarMode(b.dataset.mode);return;}
+ if(b.dataset.view){if(view!==b.dataset.view||view==='today'&&selected!==today())setView(b.dataset.view);return;}
+ if(b.dataset.mode){if(view!=='calendar'||mode!==b.dataset.mode)setCalendarMode(b.dataset.mode);return;}
  if(b.dataset.status){listStatus=b.dataset.status;render();return;}
  // 统计下钻：分类行→按分类过滤清单；柱子→跳到那天的清单。关掉统计后落到日历清单视图。
  if(b.dataset.statsCat){filter=b.dataset.statsCat;tagFilter=null;closeDialog($('#stats-dialog'));setCalendarMode('list');return;}
@@ -1554,9 +1653,9 @@ function jumpToDate(value){
 }
 $('#jump-date').onchange=e=>jumpToDate(e.target.value);
 $('#search-button').onclick=()=>{$('#search-row').hidden=!$('#search-row').hidden;if(!$('#search-row').hidden)$('#search').focus();};
-// 搜索防抖（v0.5.0）：每个按键都全表过滤 + 整页重绘太浪费，停手 150ms 再渲染一次。
+// 搜索防抖（v0.5.0）：每个按键都全表过滤 + 整页重绘太浪费，停手 40ms 再渲染一次。
 let searchTimer=0;
-$('#search').oninput=e=>{clearTimeout(searchTimer);const v=e.target.value;searchTimer=setTimeout(()=>{query=v.trim();render();},150);};
+$('#search').oninput=e=>{clearTimeout(searchTimer);const v=e.target.value;searchTimer=setTimeout(()=>{const next=v.trim();if(query!==next){query=next;render();}},40);};
 $('#clear-search').onclick=()=>{clearTimeout(searchTimer);query='';$('#search').value='';render();};
 // 搜索结果定位（v1.4.2）：清单行上的图钉按钮，跳到那天的周视图并高亮任务，
 // 不开编辑器——先看清上下文再决定是否编辑。与提醒定位共用 flashTask 通路。
@@ -1577,7 +1676,8 @@ $('#task-form').onsubmit=async e=>{
   const duration=window.NanqiEditor.duration(f.elements.time.value,f.elements.endTime.value,editing,originalEnd);
   const data={id:f.elements.id.value,title,notes:parsed.notes,date:f.elements.date.value,time:f.elements.time.value,duration,
    category:f.elements.category.value,reminder:Number(f.elements.reminder.value),priority:f.elements.priority.checked?'high':'normal',
-   kind:f.elements.kind.value,tags,attachments:attachmentsDraft,done:editing?.done||false};
+   kind:f.elements.kind.value,homeworkCourse:f.elements.homeworkCourse.value,tags,attachments:attachmentsDraft,done:editing?.done||false};
+  if(data.homeworkCourse&&['course','er-course','exam'].includes(data.category))throw new Error('作业待办请选择课程和考试以外的分类');
   const repeatValue=f.elements.repeat.value;
   const repeat=editing?1:repeatValue==='1'?1:{frequency:repeatValue,until:f.elements.repeatUntil.value};
   if(!editing&&repeatValue!=='1'&&(!f.elements.repeatUntil.value||f.elements.repeatUntil.value<data.date))throw new Error('请选择不早于开始日期的重复结束日期');
@@ -1665,13 +1765,18 @@ function weatherDefaults(){
 }
 function readSettingsForm(){
  const toggles=Object.fromEntries(Object.entries(settingsChecks).map(([key,id])=>[key,$('#'+id).checked]));
- return {...toggles,theme:$('#setting-theme').value,weather:{enabled:$('#setting-weather').checked,...readWeatherCoordinates()}};
+ const sync=$('#setting-sync').value;
+ const courseSyncMinutes=sync==='custom'?$('#sync-minutes').valueAsNumber:Number(sync);
+ return {...toggles,courseSyncMinutes,theme:$('#setting-theme').value,weather:{enabled:$('#setting-weather').checked,...readWeatherCoordinates()}};
 }
 function loadSettingsForm(){
  settingsRestoreDefault=false;
  if(!state){settingsSaved=null;return;}
  const {settings}=state,w=settings.weather||{};
  for(const [key,id] of Object.entries(settingsChecks))$('#'+id).checked=!!(key==='autostart'?state.autostart:settings[key]);
+ const minutes=settings.courseSyncMinutes??360;
+ $('#setting-sync').value=[180,360].includes(minutes)?String(minutes):'custom';
+ $('#sync-minutes').value=minutes;
  $('#setting-theme').value=settings.theme||'system';
  $('#setting-weather').checked=!!w.enabled;
  $('#weather-lat').value=w.latitude??'';$('#weather-lon').value=w.longitude??'';
@@ -1680,7 +1785,7 @@ function loadSettingsForm(){
 function settingsChanges(){
  if(!settingsSaved)return {};
  const form=readSettingsForm(),patch={},weather={};
- for(const key of ['theme','sound','popup','autostart']){
+ for(const key of ['theme','sound','popup','autostart','courseSyncMinutes']){
   if(form[key]!==settingsSaved[key]&&(key!=='autostart'||state.packaged))patch[key]=form[key];
  }
  if(form.weather.enabled!==settingsSaved.weather.enabled)weather.enabled=form.weather.enabled;
@@ -1710,7 +1815,8 @@ function refreshSettingsLocation(changes,defaults){
 }
 function syncSettings(){
  const disabled=settingsBusy||settingsLoading||!settingsSaved,changes=settingsChanges(),defaults=weatherDefaults();
- for(const id of ['setting-theme','setting-sound','setting-popup','setting-weather','weather-lat','weather-lon','shift-days','shift-courses'])setDisabled($('#'+id),disabled);
+ $('#sync-custom').hidden=$('#setting-sync').value!=='custom';
+ for(const id of ['setting-sync','sync-minutes','setting-theme','setting-sound','setting-popup','setting-weather','weather-lat','weather-lon','shift-days','shift-courses'])setDisabled($('#'+id),disabled);
  setDisabled($('#setting-startup'),disabled||!state?.packaged);
  setDisabled($('#weather-reset'),disabled||!defaults);
  setDisabled($('#settings-close'),settingsBusy);
@@ -1732,6 +1838,13 @@ async function applySettings(){
  if(!Object.keys(patch).length){
   if(!canRetryWeatherLookup())return true;
   patch.weather=readWeatherCoordinates();
+ }
+ if('courseSyncMinutes' in patch&&!$('#sync-minutes').validity.valid&&$('#setting-sync').value==='custom'){
+  settingsError='同步间隔需为 1 至 35791 之间的整数分钟。';
+  syncSettings();
+  $('#sync-minutes').focus();
+  $('#settings-error').scrollIntoView({block:'nearest'});
+  return false;
  }
  if(patch.weather&&'latitude' in patch.weather){
   const {latitude,longitude}=patch.weather;
@@ -1775,7 +1888,8 @@ $('#settings-apply-close').onclick=async()=>{
  closeDialog($('#settings-close-dialog'));
  if(await applySettings())finishSettingsClose();
 };
-for(const id of [...Object.values(settingsChecks),'setting-theme','setting-weather'])$('#'+id).onchange=()=>{settingsError='';syncSettings();};
+$('#sync-minutes').oninput=()=>{settingsError='';syncSettings();};
+for(const id of [...Object.values(settingsChecks),'setting-sync','setting-theme','setting-weather'])$('#'+id).onchange=()=>{settingsError='';syncSettings();};
 for(const id of ['weather-lat','weather-lon'])$('#'+id).oninput=()=>{
  settingsRestoreDefault=false;settingsError='';syncSettings();
 };
@@ -1872,20 +1986,37 @@ $('#load-samples').onclick=async()=>{
  }catch(e){toast('示例计划添加失败，请重试');}finally{busy=false;$('#load-samples').disabled=false;}
 };
 api.onState(s=>{state=s;render();if($('#settings-dialog').open)refreshSettingsLocation(settingsChanges(),weatherDefaults());});
-api.onNew(date=>openEditor(null,typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:selected));api.onError(toast);
+api.onNew(async date=>{
+ if(typeof date==='string'&&date.startsWith('homework:')){
+  try{
+   state=await api.get();
+   const course=state.tasks.find(t=>t.id===date.slice(9)&&canAssignHomework(t));
+   if(!course)return toast('课程已删除');
+   openEditor(null,today(),new Date().toTimeString().slice(0,5),course.title);
+   $('#editor-title').textContent='添加作业 · '+course.title;
+   await api.reminderAction(course.id,'dismiss');
+  }catch(e){toast('无法处理作业提醒，请重试');}
+  return;
+ }
+ openEditor(null,typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?date:selected);});api.onError(toast);
 // 提醒定位升级（v1.4.1）：无论当前在哪个视图都落到周视图（锚点=任务所在周），
 // 并登记 flashTaskId——renderNow 在 DOM 更新后给目标事件块挂 locate-flash 高亮。
 api.onEditTask?.(async id=>{try{state=await api.get();const task=state.tasks.find(t=>t.id===id);if(!task){toast('这项计划已被删除');return;}selected=task.date;anchor=monday(parse(selected));mini=parse(selected);view='calendar';if(mode!=='week')setCalendarMode('week');else render();flashTask(id);openEditor(task);}catch(e){toast('无法打开计划，请重试');}});
 api.get().then(s=>{state=s;render();if(s.startupError)toast(s.startupError);else if(s.migrationNote)toast(s.migrationNote);}).catch(e=>toast('无法读取数据，请重试'));
-// 定时刷新（v0.6.3 收紧）：只有周视图的「现在」线随分钟变化，其余视图整页
-// 重建只为等跨天（逾期标记、今天角标）——软件渲染下每次 render 都是一次整窗
-// 重绘，没必要时一分钟一次纯属浪费。弹窗打开期间仍然暂停。
+// 同一天只移动现在线，跨日才刷新日期、逾期标记和统计。
+function minuteOffset(now){return (now.getHours()*60+now.getMinutes())*1.2;}
 let lastTickDate=today();
-setInterval(()=>{
- if(document.querySelector('dialog[open]'))return;
- if(view==='calendar'&&mode==='week'){render();return;}
- if(today()!==lastTickDate){lastTickDate=today();render();}
-},60000);
+function refreshClock(){
+ if(document.hidden||document.querySelector('dialog[open]'))return;
+ const now=new Date(),date=key(now);
+ if(date!==lastTickDate){lastTickDate=date;render();return;}
+ if(view==='calendar'&&mode==='week'){
+  const line=document.querySelector('.week-column .now-line');
+  if(line)line.style.top=minuteOffset(now)+'px';
+ }
+}
+setInterval(refreshClock,60000);
+document.addEventListener('visibilitychange',refreshClock);
 
 window.addEventListener("unhandledrejection",e=>{console.warn(e.reason);});
 window.addEventListener("error",e=>{console.error(e.message);});

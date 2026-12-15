@@ -9,17 +9,27 @@ let state,prefs,busy=false,lastDate,toastTimer;
 const today=()=>model.dateKey(new Date()),parse=d=>new Date(d+'T12:00:00'),fmt=d=>{const v=parse(d);return v.getMonth()+1+'月'+v.getDate()+'日';};
 function toast(msg){$('#widget-toast').textContent=msg;$('#widget-toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#widget-toast').classList.remove('visible'),2400);}
 async function run(fn){try{return await fn();}catch(e){toast('操作未完成，请重试');return null;}}
+let renderedAt=0, nextChange=Infinity, renderedDay='';
 function row(t){
- const overdue=!t.done&&new Date(t.date+'T'+t.time+':00')<new Date();const c=catOf(t.category);
+ const deadline=t.done?Infinity:new Date(t.date+'T'+t.time+':00').getTime();
+ const overdue=deadline<renderedAt;
+ if(!overdue&&deadline<nextChange)nextChange=deadline;
+ const c=catOf(t.category);
  return '<div class="widget-task '+(t.done?'done':'')+'"><button class="check-task" data-toggle="'+esc(t.id)+'" aria-label="'+(t.done?'撤销完成 ':'完成 ')+esc(t.title)+'" aria-pressed="'+t.done+'">'+(t.done?icon('check'):'')+'</button><button class="task-text" data-edit="'+esc(t.id)+'" title="编辑计划"><span class="task-title">'+'<span>'+esc(t.title)+'</span>'+(t.priority==='high'?'<span class="priority" title="高优先级" role="img" aria-label="高优先级">'+icon('flag')+'</span>':'')+'</span><span class="task-meta"><span>'+t.time+'</span><span class="task-category"><i aria-hidden="true" style="--category:'+esc(c.color)+'"></i><span>'+esc(c.name.split('/')[0].trim())+'</span></span>'+(overdue?'<span class="late">已过计划时间</span>':'')+'</span></button></div>';
 }
 function renderList(ts,isDone=false){
  if(!ts.length)return '<div class="empty-message">'+(isDone?'暂无已完成计划':'暂无待办计划')+'</div>';
  if(prefs.mode==='day')return ts.map(row).join('');
- return [...new Set(ts.map(t=>t.date))].map(d=>'<div class="day-group">'+fmt(d)+' · 周'+['日','一','二','三','四','五','六'][parse(d).getDay()]+(d===today()?' · 今天':'')+'</div>'+ts.filter(t=>t.date===d).map(row).join('')).join('');
+ const byDay=new Map(),currentDay=today();
+ for(const t of ts){
+  const date=t.date,group=byDay.get(date);
+  if(group)group.push(t);else byDay.set(date,[t]);
+ }
+ return Array.from(byDay,([d,group])=>'<div class="day-group">'+fmt(d)+' · 周'+['日','一','二','三','四','五','六'][parse(d).getDay()]+(d===currentDay?' · 今天':'')+'</div>'+group.map(row).join('')).join('');
 }
 function syncQuickDate(d){if(lastDate!==d){const f=$('#quick-form');f.elements.date.value=d;if(!lastDate){const now=new Date();now.setMinutes(Math.ceil((now.getMinutes()+1)/15)*15,0,0);f.elements.time.value=d===model.dateKey(now)?String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'):'09:00';}lastDate=d;}}
 function render(){
+ renderedAt=Date.now();renderedDay=today();nextChange=Infinity;
  prefs=model.normalizePrefs(state.settings.widget,catIds());const range=model.selectTasks(state.tasks,prefs,new Date(),catIds()),d=prefs.anchor||today();
  const select=$('#widget-category'),options='<option value="all">全部分类</option>'+catList().map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name.split('/')[0].trim())+'</option>').join('');
  if(select.dataset.optionsCache!==options){select.innerHTML=options;select.dataset.optionsCache=options;}
@@ -33,7 +43,10 @@ function render(){
  $('#done-count').textContent=range.done.length;$('#progress-number').textContent=range.pending.length;
  $('.progress-ring').style.setProperty('--progress',(range.tasks.length?range.done.length/range.tasks.length*100:0)+'%');$('.progress-ring').title=range.done.length+' / '+range.tasks.length+' 已完成';
  const focusId=document.activeElement?.dataset.toggle;const scroll=$('.task-scroll').scrollTop;
- $('#pending-list').innerHTML=renderList(range.pending);$('#done-list').innerHTML=renderList(range.done,true);
+ for(const [selector,html] of [['#pending-list',renderList(range.pending)],['#done-list',renderList(range.done,true)]]){
+  const list=$(selector);
+  if(list._lastHTML!==html){list.innerHTML=html;list._lastHTML=html;}
+ }
  $('#done-list').hidden=!prefs.showCompleted;$('#toggle-done').setAttribute('aria-expanded',String(prefs.showCompleted));$('#show-completed').checked=prefs.showCompleted;
  $$('.swatches button').forEach(b=>{const active=b.dataset.theme===prefs.theme;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  $('.task-scroll').scrollTop=scroll;if(focusId)$$('[data-toggle]').find(b=>b.dataset.toggle===focusId)?.focus({preventScroll:true});
@@ -59,4 +72,10 @@ $('#quick-form').onsubmit=async e=>{
  finally{busy=false;$('#quick-submit').disabled=false;}
 };
 api.onState(s=>{state=s;render();});api.onError(toast);api.get().then(s=>{state=s;render();}).catch(e=>toast('无法读取数据，请重试'));
-setInterval(()=>{if(state)render();},30000);
+function refreshTime(){
+ if(!state||document.hidden)return;
+ const now=Date.now();
+ if(now<renderedAt||now>nextChange||today()!==renderedDay)render();
+}
+setInterval(refreshTime,30000);
+document.addEventListener('visibilitychange',refreshTime);

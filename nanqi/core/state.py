@@ -42,6 +42,14 @@ _ID_RE = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 _INVALID_BACKUP = "不是有效的南七日程备份（最多 10000 项）"
 
 
+DEFAULT_SYNC_MINUTES = 360
+MAX_SYNC_MINUTES = (2**31 - 1) // 60_000  # QTimer 的间隔以有符号 32 位毫秒表示。
+
+
+def valid_sync_minutes(value) -> bool:
+    return type(value) is int and 1 <= value <= MAX_SYNC_MINUTES
+
+
 def validate_state(raw) -> dict:
     """校验并规范化整份备份，等价于 `validateState(raw)`。"""
     if not isinstance(raw, dict):
@@ -95,6 +103,7 @@ def validate_state(raw) -> dict:
     if not isinstance(settings, dict):
         settings = {}
     # 主题是 v0.4.0 才有的键：缺失按「跟随系统」，写了但不合法就报错（备份宁严勿松）。
+    minutes = settings.get("courseSyncMinutes")
     theme = settings.get("theme")
     if theme is not None and theme not in THEMES:
         raise ValueError("主题设置无效")
@@ -121,6 +130,7 @@ def validate_state(raw) -> dict:
         "settings": {
             "sound": settings.get("sound") is not False,
             "popup": settings.get("popup") is not False,
+            **({"courseSyncMinutes": minutes} if valid_sync_minutes(minutes) else {}),
             "theme": theme or "system",
             "widget": normalize_prefs(settings.get("widget"), categories=category_ids),
             # 桌面时钟（v1.1.0）：原生绘制的独立小窗，偏好与便签同批归一化。
